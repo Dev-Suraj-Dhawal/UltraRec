@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary SEO -->
+    <title>UltraRec — Free Online Screen Recorder | No Upload, No Server</title>
+    <meta name="description" content="UltraRec is a blazing-fast, 100% in-browser screen recorder. Record screen + mic + system audio. Export to MP4 or WebM. No uploads, no account needed." />
+    <meta name="keywords" content="screen recorder, online screen recorder, free screen recorder, browser screen recorder, record screen, mp4 recorder, webm recorder" />
+    <meta name="author" content="UltraRec" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://ultrarec.vercel.app/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ultrarec.vercel.app/" />
+    <meta property="og:title" content="UltraRec — Free Online Screen Recorder" />
+    <meta property="og:description" content="100% in-browser screen recorder. Record screen + mic + system audio. Export to MP4 or WebM. No uploads." />
+    <meta property="og:image" content="https://ultrarec.vercel.app/og-image.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="UltraRec — Free Online Screen Recorder" />
+    <meta name="twitter:description" content="100% in-browser. Record screen + mic + system audio. Export to MP4 or WebM." />
+    <meta name="twitter:image" content="https://ultrarec.vercel.app/og-image.png" />
+
+    <!-- PWA / Icons -->
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0d0f14" />
+
+    <!-- LCP optimization: preconnect to any CDN if needed -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Inter font for crisp UI typography -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    </noscript>
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "UltraRec",
+      "description": "100% in-browser screen recorder. Record screen + mic + system audio. Export to MP4 or WebM. No uploads, no account required.",
+      "url": "https://ultrarec.vercel.app/",
+      "applicationCategory": "MultimediaApplication",
+      "operatingSystem": "Any (browser-based)",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Inline critical skeleton to minimize LCP -->
+      <div style="display:flex;flex-direction:column;min-height:100dvh;background:#0d0f14;color:#f0f2f7">
+        <header style="display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;border-bottom:1px solid rgba(255,255,255,0.08);background:#161a24">
+          <div style="display:flex;align-items:center;gap:0.5rem;font-size:1.3rem;font-weight:800">⚡ UltraRec</div>
+        </header>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
