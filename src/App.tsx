@@ -9,6 +9,7 @@ const ffmpeg = new FFmpeg();
 type RecordingState = 'idle' | 'recording' | 'paused' | 'converting' | 'done';
 type ExportFormat = 'mp4' | 'webm';
 type Quality = 'low' | 'medium' | 'high';
+type RecorderMode = 'native-mp4' | 'remux-h264' | 'transcode-mp4' | 'native-webm';
 
 interface Recording {
   id: string;
@@ -20,11 +21,53 @@ interface Recording {
   format: ExportFormat;
 }
 
-const QUALITY_MAP: Record<Quality, string> = {
-  low: '-crf 32 -preset ultrafast',
-  medium: '-crf 23 -preset fast',
-  high: '-crf 18 -preset slow',
+const BITRATE_MAP: Record<Quality, number> = {
+  low: 2_500_000,
+  medium: 5_000_000,
+  high: 10_000_000,
 };
+
+const CRF_MAP: Record<Quality, string> = {
+  low: '30',
+  medium: '24',
+  high: '19',
+};
+
+function detectRecorderConfig(format: ExportFormat): { mode: RecorderMode; mimeType: string } {
+  if (typeof MediaRecorder === 'undefined') {
+    return { mode: 'native-webm', mimeType: 'video/webm' };
+  }
+
+  if (format === 'mp4') {
+    const nativeMp4 = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1,mp4a.40.2',
+      'video/mp4;codecs=h264,aac',
+      'video/mp4',
+    ].find(t => MediaRecorder.isTypeSupported(t));
+    if (nativeMp4) return { mode: 'native-mp4', mimeType: nativeMp4 };
+
+    const h264Webm = [
+      'video/webm;codecs=h264,opus',
+      'video/webm;codecs=h264',
+    ].find(t => MediaRecorder.isTypeSupported(t));
+    if (h264Webm) return { mode: 'remux-h264', mimeType: h264Webm };
+
+    const fallbackWebm = [
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9,opus',
+      'video/webm',
+    ].find(t => MediaRecorder.isTypeSupported(t)) ?? 'video/webm';
+    return { mode: 'transcode-mp4', mimeType: fallbackWebm };
+  }
+
+  const webm = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ].find(t => MediaRecorder.isTypeSupported(t)) ?? 'video/webm';
+  return { mode: 'native-webm', mimeType: webm };
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function formatDuration(seconds: number): string {
@@ -66,18 +109,26 @@ export default function App() {
   const recordedChunks = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const elapsedRef = useRef(0);
   const formatRef = useRef<ExportFormat>(format);
   const qualityRef = useRef<Quality>(quality);
+  const activeModeRef = useRef<RecorderMode>(detectRecorderConfig(format).mode);
+
+  const detectedConfig = detectRecorderConfig(format);
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
 
-  // Load FFmpeg eagerly for instant conversion
+  // Only preload FFmpeg when browser needs remuxing/transcoding for MP4
   useEffect(() => {
-    ffmpeg.load().then(() => setFfmpegLoaded(true)).catch(() => {});
-  }, []);
+    if (detectedConfig.mode === 'remux-h264' || detectedConfig.mode === 'transcode-mp4') {
+      ffmpeg.load().then(() => setFfmpegLoaded(true)).catch(() => {});
+    } else {
+      setFfmpegLoaded(true);
+    }
+  }, [detectedConfig.mode]);
 
   // Timer
   useEffect(() => {
@@ -107,27 +158,44 @@ export default function App() {
   const stopRecording = useCallback(() => {
     mediaRecorder.current?.stop();
     streamRef.current?.getTracks().forEach(t => t.stop());
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
     if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
-    setState('converting');
+
+    const mode = activeModeRef.current;
+    if (mode === 'remux-h264' || mode === 'transcode-mp4') {
+      setState('converting');
+    }
   }, []);
 
   const handleStop = useCallback(async () => {
-    const blob = new Blob(recordedChunks.current, { type: 'video/webm' });
-    const size = blob.size;
     const duration = elapsedRef.current;
     const activeFormat = formatRef.current;
     const activeQuality = qualityRef.current;
+    const mode = activeModeRef.current;
 
-    if (activeFormat === 'webm') {
+    // ── Tier 1: Zero-conversion Native MP4 or Native WebM (instant!) ──
+    if (mode === 'native-mp4' || mode === 'native-webm') {
+      const targetMime = mode === 'native-mp4' ? 'video/mp4' : 'video/webm';
+      const blob = new Blob(recordedChunks.current, { type: targetMime });
       const url = URL.createObjectURL(blob);
-      const rec: Recording = { id: generateId(), url, name: `Recording ${new Date().toLocaleTimeString()}`, duration, size, timestamp: Date.now(), format: 'webm' };
+      const rec: Recording = {
+        id: generateId(),
+        url,
+        name: `Recording ${new Date().toLocaleTimeString()}`,
+        duration,
+        size: blob.size,
+        timestamp: Date.now(),
+        format: activeFormat,
+      };
       setRecordings(prev => [rec, ...prev]);
       setPreviewUrl(url);
       setState('done');
       return;
     }
 
-    // MP4 conversion via FFmpeg.wasm
+    // ── Tier 2: Fast H.264 Stream-Copy Remuxing OR Ultrafast Transcode ──
+    const webmBlob = new Blob(recordedChunks.current, { type: 'video/webm' });
     try {
       if (!ffmpeg.loaded) await ffmpeg.load();
 
@@ -136,21 +204,16 @@ export default function App() {
       };
       ffmpeg.on('progress', onProgress);
 
-      const data = new Uint8Array(await blob.arrayBuffer());
+      const data = new Uint8Array(await webmBlob.arrayBuffer());
       await ffmpeg.writeFile('input.webm', data);
 
-      const [crf, preset] = QUALITY_MAP[activeQuality].split(' -preset ');
-      const crfVal = crf.replace('-crf ', '');
+      const ffmpegArgs = mode === 'remux-h264'
+        // Stream-copy H.264 video directly into MP4 container (no video re-encode!)
+        ? ['-i', 'input.webm', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4']
+        // Ultrafast fallback when browser only recorded VP8/VP9
+        : ['-i', 'input.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', CRF_MAP[activeQuality], '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4'];
 
-      await ffmpeg.exec([
-        '-i', 'input.webm',
-        '-c:v', 'libx264',
-        '-crf', crfVal,
-        '-preset', preset ?? 'fast',
-        '-c:a', 'aac',
-        '-movflags', '+faststart',
-        'output.mp4',
-      ]);
+      await ffmpeg.exec(ffmpegArgs);
 
       const mp4Data = await ffmpeg.readFile('output.mp4');
       ffmpeg.off('progress', onProgress);
@@ -159,19 +222,34 @@ export default function App() {
       const mp4Blob = new Blob([mp4Bytes], { type: 'video/mp4' });
       const url = URL.createObjectURL(mp4Blob);
 
-      // Cleanup FS
       await ffmpeg.deleteFile('input.webm').catch(() => {});
       await ffmpeg.deleteFile('output.mp4').catch(() => {});
 
-      const rec: Recording = { id: generateId(), url, name: `Recording ${new Date().toLocaleString()}`, duration, size: mp4Blob.size, timestamp: Date.now(), format: 'mp4' };
+      const rec: Recording = {
+        id: generateId(),
+        url,
+        name: `Recording ${new Date().toLocaleTimeString()}`,
+        duration,
+        size: mp4Blob.size,
+        timestamp: Date.now(),
+        format: 'mp4',
+      };
       setRecordings(prev => [rec, ...prev]);
       setPreviewUrl(url);
       setConvertProgress(0);
       setState('done');
     } catch {
       setError('MP4 conversion failed. Saved as WebM instead.');
-      const url = URL.createObjectURL(blob);
-      const rec: Recording = { id: generateId(), url, name: `Recording ${new Date().toLocaleTimeString()}`, duration, size, timestamp: Date.now(), format: 'webm' };
+      const url = URL.createObjectURL(webmBlob);
+      const rec: Recording = {
+        id: generateId(),
+        url,
+        name: `Recording ${new Date().toLocaleTimeString()}`,
+        duration,
+        size: webmBlob.size,
+        timestamp: Date.now(),
+        format: 'webm',
+      };
       setRecordings(prev => [rec, ...prev]);
       setPreviewUrl(url);
       setConvertProgress(0);
@@ -187,35 +265,50 @@ export default function App() {
         audio: systemAudio,
       });
 
-      const tracks = [...displayStream.getVideoTracks()];
+      const audioStreams: MediaStream[] = [];
+      if (systemAudio && displayStream.getAudioTracks().length > 0) {
+        audioStreams.push(new MediaStream(displayStream.getAudioTracks()));
+      }
 
       if (micEnabled) {
         try {
-          const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-          tracks.push(...micStream.getAudioTracks());
+          const micStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true },
+          });
+          audioStreams.push(micStream);
         } catch {
           // Mic permission denied — continue without mic
         }
       }
 
-      if (systemAudio && displayStream.getAudioTracks().length > 0) {
-        tracks.push(...displayStream.getAudioTracks());
+      const tracks: MediaStreamTrack[] = [...displayStream.getVideoTracks()];
+
+      // Mix multiple audio sources into one track so MediaRecorder captures both reliably
+      if (audioStreams.length === 1) {
+        tracks.push(...audioStreams[0].getAudioTracks());
+      } else if (audioStreams.length > 1) {
+        const audioCtx = new AudioContext();
+        audioCtxRef.current = audioCtx;
+        const dest = audioCtx.createMediaStreamDestination();
+        audioStreams.forEach(s => audioCtx.createMediaStreamSource(s).connect(dest));
+        tracks.push(...dest.stream.getAudioTracks());
       }
 
       const mixedStream = new MediaStream(tracks);
       streamRef.current = mixedStream;
 
-      // Show live preview
       if (liveVideoRef.current) {
         liveVideoRef.current.srcObject = mixedStream;
         liveVideoRef.current.play().catch(() => {});
       }
 
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : 'video/webm;codecs=vp8,opus';
+      const { mode, mimeType } = detectRecorderConfig(format);
+      activeModeRef.current = mode;
 
-      mediaRecorder.current = new MediaRecorder(mixedStream, { mimeType });
+      mediaRecorder.current = new MediaRecorder(mixedStream, {
+        mimeType,
+        videoBitsPerSecond: BITRATE_MAP[quality],
+      });
       recordedChunks.current = [];
 
       mediaRecorder.current.ondataavailable = (e) => {
@@ -223,16 +316,15 @@ export default function App() {
       };
 
       mediaRecorder.current.onstop = handleStop;
-      mediaRecorder.current.start(250); // collect every 250ms for reliability
+      mediaRecorder.current.start(250);
       setState('recording');
 
-      // Auto-stop when user ends screen share
       displayStream.getVideoTracks()[0].onended = () => stopRecording();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to start recording';
       setError(msg.includes('Permission denied') ? 'Screen share permission denied. Please allow screen recording.' : msg);
     }
-  }, [micEnabled, systemAudio, handleStop, stopRecording]);
+  }, [format, quality, micEnabled, systemAudio, handleStop, stopRecording]);
 
   const pauseResume = useCallback(() => {
     if (!mediaRecorder.current) return;
@@ -349,16 +441,14 @@ export default function App() {
                   </select>
                 </div>
 
-                {format === 'mp4' && (
-                  <div className="setting-group">
-                    <label className="setting-label" htmlFor="quality-select">Quality</label>
-                    <select id="quality-select" className="select" value={quality} onChange={e => setQuality(e.target.value as Quality)}>
-                      <option value="high">High (CRF 18)</option>
-                      <option value="medium">Medium (CRF 23)</option>
-                      <option value="low">Low (CRF 32)</option>
-                    </select>
-                  </div>
-                )}
+                <div className="setting-group">
+                  <label className="setting-label" htmlFor="quality-select">Quality</label>
+                  <select id="quality-select" className="select" value={quality} onChange={e => setQuality(e.target.value as Quality)}>
+                    <option value="high">High (10 Mbps)</option>
+                    <option value="medium">Medium (5 Mbps)</option>
+                    <option value="low">Low (2.5 Mbps)</option>
+                  </select>
+                </div>
 
                 <div className="setting-group">
                   <label className="setting-label">Audio Sources</label>
@@ -392,8 +482,16 @@ export default function App() {
               </div>
             )}
 
-            {/* FFmpeg loading notice */}
-            {!ffmpegLoaded && format === 'mp4' && (
+            {/* Engine mode / FFmpeg loading notice */}
+            {detectedConfig.mode === 'native-mp4' && (
+              <p className="notice">⚡ Hardware-accelerated direct MP4 recording (instant save)</p>
+            )}
+            {detectedConfig.mode === 'remux-h264' && (
+              <p className="notice">
+                {ffmpegLoaded ? '⚡ Fast H.264 stream-copy remuxing ready' : '⏳ Preparing fast MP4 remux engine…'}
+              </p>
+            )}
+            {detectedConfig.mode === 'transcode-mp4' && !ffmpegLoaded && (
               <p className="notice">⏳ Preparing MP4 engine in background…</p>
             )}
           </section>
