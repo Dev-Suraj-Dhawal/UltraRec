@@ -1,122 +1,74 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
+import {
+  BITRATE_MAP,
+  CRF_MAP,
+  captureVideoFrame,
+  detectRecorderConfig,
+  formatBytes,
+  formatDuration,
+  generateId,
+  sanitizeFilename,
+  type ExportFormat,
+  type Quality,
+  type RecorderMode,
+  type Recording,
+  type RecordingState,
+} from './utils/recorder';
 import './index.css';
 
 // ─── FFmpeg singleton ────────────────────────────────────────────────────────
 const ffmpeg = new FFmpeg();
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-type RecordingState = 'idle' | 'recording' | 'paused' | 'converting' | 'done';
-type ExportFormat = 'mp4' | 'webm';
-type Quality = 'low' | 'medium' | 'high';
-type RecorderMode = 'native-mp4' | 'remux-h264' | 'transcode-mp4' | 'native-webm';
-
-interface Recording {
-  id: string;
-  url: string;
-  name: string;
-  duration: number;
-  size: number;
-  timestamp: number;
-  format: ExportFormat;
-}
-
-const BITRATE_MAP: Record<Quality, number> = {
-  low: 2_500_000,
-  medium: 5_000_000,
-  high: 10_000_000,
-};
-
-const CRF_MAP: Record<Quality, string> = {
-  low: '30',
-  medium: '24',
-  high: '19',
-};
-
-function detectRecorderConfig(format: ExportFormat): { mode: RecorderMode; mimeType: string } {
-  if (typeof MediaRecorder === 'undefined') {
-    return { mode: 'native-webm', mimeType: 'video/webm' };
-  }
-
-  if (format === 'mp4') {
-    const nativeMp4 = [
-      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-      'video/mp4;codecs=avc1,mp4a.40.2',
-      'video/mp4;codecs=h264,aac',
-      'video/mp4',
-    ].find(t => MediaRecorder.isTypeSupported(t));
-    if (nativeMp4) return { mode: 'native-mp4', mimeType: nativeMp4 };
-
-    const h264Webm = [
-      'video/webm;codecs=h264,opus',
-      'video/webm;codecs=h264',
-    ].find(t => MediaRecorder.isTypeSupported(t));
-    if (h264Webm) return { mode: 'remux-h264', mimeType: h264Webm };
-
-    const fallbackWebm = [
-      'video/webm;codecs=vp8,opus',
-      'video/webm;codecs=vp9,opus',
-      'video/webm',
-    ].find(t => MediaRecorder.isTypeSupported(t)) ?? 'video/webm';
-    return { mode: 'transcode-mp4', mimeType: fallbackWebm };
-  }
-
-  const webm = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-  ].find(t => MediaRecorder.isTypeSupported(t)) ?? 'video/webm';
-  return { mode: 'native-webm', mimeType: webm };
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
-
-function generateId(): string {
-  return `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-}
-
-// ─── Component ───────────────────────────────────────────────────────────────
 export default function App() {
   const [state, setState] = useState<RecordingState>('idle');
   const [recordings, setRecordings] = useState<Recording[]>([]);
+  const [activeRecId, setActiveRecId] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [countdown, setCountdown] = useState(0);
+
+  // Settings
   const [format, setFormat] = useState<ExportFormat>('mp4');
   const [quality, setQuality] = useState<Quality>('medium');
   const [micEnabled, setMicEnabled] = useState(true);
   const [systemAudio, setSystemAudio] = useState(true);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [countdownEnabled, setCountdownEnabled] = useState(true);
+
+  // UI & Editing state
   const [convertProgress, setConvertProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [ffmpegLoaded, setFfmpegLoaded] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
 
+  // Quick Trim state
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [trimming, setTrimming] = useState(false);
+
+  // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const recordedChunks = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const rawStreamsRef = useRef<MediaStream[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const animFrameRef = useRef<number | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
+  const previewVideoRef = useRef<HTMLVideoElement>(null);
+
   const elapsedRef = useRef(0);
   const formatRef = useRef<ExportFormat>(format);
   const qualityRef = useRef<Quality>(quality);
   const activeModeRef = useRef<RecorderMode>(detectRecorderConfig(format).mode);
 
   const detectedConfig = detectRecorderConfig(format);
+  const activeRecording = recordings.find(r => r.id === activeRecId) ?? null;
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
@@ -130,7 +82,7 @@ export default function App() {
     }
   }, [detectedConfig.mode]);
 
-  // Timer
+  // Recording duration timer
   useEffect(() => {
     if (state === 'recording') {
       timerRef.current = setInterval(() => {
@@ -155,17 +107,54 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  const stopRecording = useCallback(() => {
-    mediaRecorder.current?.stop();
+  const cleanupStreams = useCallback(() => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
     streamRef.current?.getTracks().forEach(t => t.stop());
+    rawStreamsRef.current.forEach(s => s.getTracks().forEach(t => t.stop()));
+    rawStreamsRef.current = [];
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
     if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+      cleanupStreams();
+      setState('idle');
+      return;
+    }
+
+    mediaRecorder.current?.stop();
+    cleanupStreams();
 
     const mode = activeModeRef.current;
     if (mode === 'remux-h264' || mode === 'transcode-mp4') {
       setState('converting');
     }
+  }, [cleanupStreams]);
+
+  const addSavedRecording = useCallback((blob: Blob, fmt: ExportFormat, duration: number) => {
+    const url = URL.createObjectURL(blob);
+    const id = generateId();
+    const rec: Recording = {
+      id,
+      url,
+      blob,
+      name: `Recording ${new Date().toLocaleTimeString()}`,
+      duration,
+      size: blob.size,
+      timestamp: Date.now(),
+      format: fmt,
+    };
+    setRecordings(prev => [rec, ...prev]);
+    setActiveRecId(id);
+    setTrimOpen(false);
+    setState('done');
   }, []);
 
   const handleStop = useCallback(async () => {
@@ -178,19 +167,7 @@ export default function App() {
     if (mode === 'native-mp4' || mode === 'native-webm') {
       const targetMime = mode === 'native-mp4' ? 'video/mp4' : 'video/webm';
       const blob = new Blob(recordedChunks.current, { type: targetMime });
-      const url = URL.createObjectURL(blob);
-      const rec: Recording = {
-        id: generateId(),
-        url,
-        name: `Recording ${new Date().toLocaleTimeString()}`,
-        duration,
-        size: blob.size,
-        timestamp: Date.now(),
-        format: activeFormat,
-      };
-      setRecordings(prev => [rec, ...prev]);
-      setPreviewUrl(url);
-      setState('done');
+      addSavedRecording(blob, activeFormat, duration);
       return;
     }
 
@@ -208,9 +185,7 @@ export default function App() {
       await ffmpeg.writeFile('input.webm', data);
 
       const ffmpegArgs = mode === 'remux-h264'
-        // Stream-copy H.264 video directly into MP4 container (no video re-encode!)
         ? ['-i', 'input.webm', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4']
-        // Ultrafast fallback when browser only recorded VP8/VP9
         : ['-i', 'input.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', CRF_MAP[activeQuality], '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4'];
 
       await ffmpeg.exec(ffmpegArgs);
@@ -220,42 +195,18 @@ export default function App() {
 
       const mp4Bytes = mp4Data instanceof Uint8Array ? new Uint8Array(mp4Data) : new TextEncoder().encode(mp4Data);
       const mp4Blob = new Blob([mp4Bytes], { type: 'video/mp4' });
-      const url = URL.createObjectURL(mp4Blob);
 
       await ffmpeg.deleteFile('input.webm').catch(() => {});
       await ffmpeg.deleteFile('output.mp4').catch(() => {});
 
-      const rec: Recording = {
-        id: generateId(),
-        url,
-        name: `Recording ${new Date().toLocaleTimeString()}`,
-        duration,
-        size: mp4Blob.size,
-        timestamp: Date.now(),
-        format: 'mp4',
-      };
-      setRecordings(prev => [rec, ...prev]);
-      setPreviewUrl(url);
       setConvertProgress(0);
-      setState('done');
+      addSavedRecording(mp4Blob, 'mp4', duration);
     } catch {
       setError('MP4 conversion failed. Saved as WebM instead.');
-      const url = URL.createObjectURL(webmBlob);
-      const rec: Recording = {
-        id: generateId(),
-        url,
-        name: `Recording ${new Date().toLocaleTimeString()}`,
-        duration,
-        size: webmBlob.size,
-        timestamp: Date.now(),
-        format: 'webm',
-      };
-      setRecordings(prev => [rec, ...prev]);
-      setPreviewUrl(url);
       setConvertProgress(0);
-      setState('done');
+      addSavedRecording(webmBlob, 'webm', duration);
     }
-  }, []);
+  }, [addSavedRecording]);
 
   const startRecording = useCallback(async () => {
     setError(null);
@@ -264,26 +215,100 @@ export default function App() {
         video: { frameRate: 60, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: systemAudio,
       });
+      rawStreamsRef.current = [displayStream];
 
+      // Optional Webcam PiP stream
+      let camStream: MediaStream | null = null;
+      if (cameraEnabled) {
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: 'user' },
+            audio: false,
+          });
+          rawStreamsRef.current.push(camStream);
+        } catch {
+          setError('Camera permission denied — recording screen without webcam.');
+        }
+      }
+
+      // Audio mixing
       const audioStreams: MediaStream[] = [];
       if (systemAudio && displayStream.getAudioTracks().length > 0) {
         audioStreams.push(new MediaStream(displayStream.getAudioTracks()));
       }
-
       if (micEnabled) {
         try {
           const micStream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true },
           });
+          rawStreamsRef.current.push(micStream);
           audioStreams.push(micStream);
         } catch {
           // Mic permission denied — continue without mic
         }
       }
 
-      const tracks: MediaStreamTrack[] = [...displayStream.getVideoTracks()];
+      // Video track: direct 60fps or Canvas PiP compositor
+      let videoTrack: MediaStreamTrack;
+      if (camStream) {
+        const screenVid = document.createElement('video');
+        screenVid.srcObject = displayStream;
+        screenVid.muted = true;
+        await screenVid.play();
 
-      // Mix multiple audio sources into one track so MediaRecorder captures both reliably
+        const camVid = document.createElement('video');
+        camVid.srcObject = camStream;
+        camVid.muted = true;
+        await camVid.play();
+
+        const settings = displayStream.getVideoTracks()[0].getSettings();
+        const canvas = document.createElement('canvas');
+        canvas.width = settings.width || 1920;
+        canvas.height = settings.height || 1080;
+        const ctx = canvas.getContext('2d')!;
+
+        const drawFrame = () => {
+          ctx.drawImage(screenVid, 0, 0, canvas.width, canvas.height);
+
+          // Draw circular webcam PiP in bottom-right corner
+          const size = Math.round(Math.min(canvas.width, canvas.height) * 0.2);
+          const margin = Math.round(size * 0.16);
+          const cx = canvas.width - margin - size / 2;
+          const cy = canvas.height - margin - size / 2;
+          const radius = size / 2;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+
+          // Center-crop camera to square
+          const cw = camVid.videoWidth || 480;
+          const ch = camVid.videoHeight || 480;
+          const side = Math.min(cw, ch);
+          ctx.drawImage(camVid, (cw - side) / 2, (ch - side) / 2, side, side, cx - radius, cy - radius, size, size);
+          ctx.restore();
+
+          // Subtle accent border around camera bubble
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.lineWidth = Math.max(3, Math.round(size * 0.025));
+          ctx.strokeStyle = '#38bdf8';
+          ctx.stroke();
+
+          animFrameRef.current = requestAnimationFrame(drawFrame);
+        };
+        animFrameRef.current = requestAnimationFrame(drawFrame);
+
+        const canvasStream = canvas.captureStream(30);
+        videoTrack = canvasStream.getVideoTracks()[0];
+      } else {
+        videoTrack = displayStream.getVideoTracks()[0];
+      }
+
+      const tracks: MediaStreamTrack[] = [videoTrack];
+
       if (audioStreams.length === 1) {
         tracks.push(...audioStreams[0].getAudioTracks());
       } else if (audioStreams.length > 1) {
@@ -314,17 +339,39 @@ export default function App() {
       mediaRecorder.current.ondataavailable = (e) => {
         if (e.data.size > 0) recordedChunks.current.push(e.data);
       };
-
       mediaRecorder.current.onstop = handleStop;
-      mediaRecorder.current.start(250);
-      setState('recording');
 
       displayStream.getVideoTracks()[0].onended = () => stopRecording();
+
+      const beginCapture = () => {
+        mediaRecorder.current?.start(250);
+        setState('recording');
+      };
+
+      if (countdownEnabled) {
+        setCountdown(3);
+        setState('countdown');
+        let c = 3;
+        countdownTimerRef.current = setInterval(() => {
+          c -= 1;
+          if (c <= 0) {
+            if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+            countdownTimerRef.current = null;
+            setCountdown(0);
+            beginCapture();
+          } else {
+            setCountdown(c);
+          }
+        }, 1000);
+      } else {
+        beginCapture();
+      }
     } catch (err) {
+      cleanupStreams();
       const msg = err instanceof Error ? err.message : 'Failed to start recording';
       setError(msg.includes('Permission denied') ? 'Screen share permission denied. Please allow screen recording.' : msg);
     }
-  }, [format, quality, micEnabled, systemAudio, handleStop, stopRecording]);
+  }, [format, quality, micEnabled, systemAudio, cameraEnabled, countdownEnabled, handleStop, stopRecording, cleanupStreams]);
 
   const pauseResume = useCallback(() => {
     if (!mediaRecorder.current) return;
@@ -337,19 +384,97 @@ export default function App() {
     }
   }, [state]);
 
+  // Global keyboard shortcuts (Alt+R: Start/Stop, Alt+P: Pause/Resume)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.altKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        if (state === 'idle' || state === 'done') startRecording();
+        else if (state === 'recording' || state === 'paused' || state === 'countdown') stopRecording();
+      } else if (e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        if (state === 'recording' || state === 'paused') pauseResume();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [state, startRecording, stopRecording, pauseResume]);
+
   const downloadRecording = (rec: Recording) => {
     const a = document.createElement('a');
     a.href = rec.url;
-    a.download = `ultrarec_${new Date(rec.timestamp).toISOString().slice(0, 19).replace(/:/g, '-')}.${rec.format}`;
+    a.download = `${sanitizeFilename(rec.name)}.${rec.format}`;
     a.click();
   };
 
   const deleteRecording = (id: string) => {
+    const target = recordings.find(r => r.id === id);
+    if (target) URL.revokeObjectURL(target.url);
     setRecordings(prev => prev.filter(r => r.id !== id));
-    if (recordings.find(r => r.id === id)?.url === previewUrl) setPreviewUrl(null);
+    if (activeRecId === id) {
+      setActiveRecId(null);
+      setTrimOpen(false);
+    }
   };
 
-  const isRecordingActive = state === 'recording' || state === 'paused';
+  const commitRename = (id: string) => {
+    const trimmed = editingName.trim();
+    if (trimmed) {
+      setRecordings(prev => prev.map(r => r.id === id ? { ...r, name: trimmed } : r));
+    }
+    setEditingId(null);
+  };
+
+  const handleTrim = async () => {
+    if (!activeRecording || trimEnd <= trimStart) return;
+    setTrimming(true);
+    setError(null);
+    try {
+      if (!ffmpeg.loaded) await ffmpeg.load();
+      const ext = activeRecording.format;
+      const inFile = `trim_in.${ext}`;
+      const outFile = `trim_out.${ext}`;
+
+      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
+      await ffmpeg.exec([
+        '-ss', trimStart.toFixed(2),
+        '-to', trimEnd.toFixed(2),
+        '-i', inFile,
+        '-c', 'copy',
+        outFile,
+      ]);
+
+      const outData = await ffmpeg.readFile(outFile);
+      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
+      const trimmedBlob = new Blob([bytes], { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' });
+
+      await ffmpeg.deleteFile(inFile).catch(() => {});
+      await ffmpeg.deleteFile(outFile).catch(() => {});
+
+      const url = URL.createObjectURL(trimmedBlob);
+      const id = generateId();
+      const rec: Recording = {
+        id,
+        url,
+        blob: trimmedBlob,
+        name: `${activeRecording.name} (Trimmed)`,
+        duration: Math.max(1, Math.round(trimEnd - trimStart)),
+        size: trimmedBlob.size,
+        timestamp: Date.now(),
+        format: ext,
+      };
+      setRecordings(prev => [rec, ...prev]);
+      setActiveRecId(id);
+      setTrimOpen(false);
+    } catch {
+      setError('Quick trim failed for this clip.');
+    } finally {
+      setTrimming(false);
+    }
+  };
+
+  const isRecordingActive = state === 'recording' || state === 'paused' || state === 'countdown';
 
   return (
     <div className="app-shell">
@@ -361,6 +486,9 @@ export default function App() {
           <span className="brand-badge">PRO</span>
         </div>
         <nav className="header-actions">
+          <span className="shortcut-hint" title="Keyboard shortcuts: Alt+R to Start/Stop, Alt+P to Pause/Resume">
+            <kbd>Alt</kbd>+<kbd>R</kbd> Record · <kbd>Alt</kbd>+<kbd>P</kbd> Pause
+          </span>
           <button
             className="btn-icon"
             onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
@@ -373,7 +501,6 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        {/* ── Error banner ── */}
         {error && (
           <div className="error-banner" role="alert">
             <span>⚠️ {error}</span>
@@ -385,10 +512,11 @@ export default function App() {
           {/* ── Left panel: Controls ── */}
           <section className="panel panel-controls" aria-label="Recording controls">
             <div className="recorder-hero">
-              {/* Live preview / status ring */}
-              <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : ''}`}>
+              <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : state === 'countdown' ? 'ring-countdown' : ''}`}>
                 <div className="status-ring-inner">
-                  {state === 'recording' || state === 'paused' ? (
+                  {state === 'countdown' ? (
+                    <span className="countdown-display">{countdown}</span>
+                  ) : state === 'recording' || state === 'paused' ? (
                     <span className="timer-display">{formatDuration(elapsed)}</span>
                   ) : state === 'converting' ? (
                     <span className="converting-pct">{convertProgress}%</span>
@@ -398,9 +526,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Status label */}
               <p className="status-label">
                 {state === 'idle' && 'Ready to record'}
+                {state === 'countdown' && `Starting in ${countdown}…`}
                 {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Recording…</>}
                 {state === 'paused' && '⏸ Paused'}
                 {state === 'converting' && `Converting to ${format.toUpperCase()}…`}
@@ -408,17 +536,21 @@ export default function App() {
               </p>
             </div>
 
-            {/* ── Control buttons ── */}
             <div className="control-row">
               {!isRecordingActive && state !== 'converting' && (
                 <button
                   className="btn btn-primary btn-large"
-                  onClick={state === 'done' ? () => { setState('idle'); setPreviewUrl(null); } : startRecording}
+                  onClick={state === 'done' ? () => { setState('idle'); setActiveRecId(null); } : startRecording}
                 >
                   {state === 'done' ? '🔄 New Recording' : '▶ Start Recording'}
                 </button>
               )}
-              {isRecordingActive && (
+              {state === 'countdown' && (
+                <button className="btn btn-danger btn-large" onClick={stopRecording}>
+                  ✕ Cancel Countdown
+                </button>
+              )}
+              {(state === 'recording' || state === 'paused') && (
                 <>
                   <button className="btn btn-warning" onClick={pauseResume}>
                     {state === 'paused' ? '▶ Resume' : '⏸ Pause'}
@@ -430,45 +562,55 @@ export default function App() {
               )}
             </div>
 
-            {/* ── Settings ── */}
             {!isRecordingActive && state !== 'converting' && (
               <div className="settings-grid">
-                <div className="setting-group">
-                  <label className="setting-label" htmlFor="format-select">Export Format</label>
-                  <select id="format-select" className="select" value={format} onChange={e => setFormat(e.target.value as ExportFormat)}>
-                    <option value="mp4">MP4 (H.264)</option>
-                    <option value="webm">WebM (VP9)</option>
-                  </select>
+                <div className="setting-row-2">
+                  <div className="setting-group">
+                    <label className="setting-label" htmlFor="format-select">Export Format</label>
+                    <select id="format-select" className="select" value={format} onChange={e => setFormat(e.target.value as ExportFormat)}>
+                      <option value="mp4">MP4 (H.264)</option>
+                      <option value="webm">WebM (VP9)</option>
+                    </select>
+                  </div>
+
+                  <div className="setting-group">
+                    <label className="setting-label" htmlFor="quality-select">Quality</label>
+                    <select id="quality-select" className="select" value={quality} onChange={e => setQuality(e.target.value as Quality)}>
+                      <option value="high">High (10 Mbps)</option>
+                      <option value="medium">Medium (5 Mbps)</option>
+                      <option value="low">Low (2.5 Mbps)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="setting-group">
-                  <label className="setting-label" htmlFor="quality-select">Quality</label>
-                  <select id="quality-select" className="select" value={quality} onChange={e => setQuality(e.target.value as Quality)}>
-                    <option value="high">High (10 Mbps)</option>
-                    <option value="medium">Medium (5 Mbps)</option>
-                    <option value="low">Low (2.5 Mbps)</option>
-                  </select>
-                </div>
-
-                <div className="setting-group">
-                  <label className="setting-label">Audio Sources</label>
+                  <label className="setting-label">Capture Options</label>
                   <div className="toggle-row">
                     <label className="toggle">
                       <input type="checkbox" checked={micEnabled} onChange={e => setMicEnabled(e.target.checked)} />
                       <span className="toggle-track" />
-                      <span className="toggle-text">Microphone</span>
+                      <span className="toggle-text">🎙 Microphone</span>
                     </label>
                     <label className="toggle">
                       <input type="checkbox" checked={systemAudio} onChange={e => setSystemAudio(e.target.checked)} />
                       <span className="toggle-track" />
-                      <span className="toggle-text">System Audio</span>
+                      <span className="toggle-text">🔊 System Audio</span>
+                    </label>
+                    <label className="toggle">
+                      <input type="checkbox" checked={cameraEnabled} onChange={e => setCameraEnabled(e.target.checked)} />
+                      <span className="toggle-track" />
+                      <span className="toggle-text">📷 Camera Bubble (PiP)</span>
+                    </label>
+                    <label className="toggle">
+                      <input type="checkbox" checked={countdownEnabled} onChange={e => setCountdownEnabled(e.target.checked)} />
+                      <span className="toggle-track" />
+                      <span className="toggle-text">⏱ 3-Sec Countdown</span>
                     </label>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* ── Live preview (small) ── */}
             {isRecordingActive && (
               <div className="live-preview-wrap">
                 <video
@@ -478,11 +620,10 @@ export default function App() {
                   playsInline
                   aria-label="Live recording preview"
                 />
-                <span className="live-badge">LIVE</span>
+                <span className="live-badge">{state === 'countdown' ? 'PREVIEW' : 'LIVE'}</span>
               </div>
             )}
 
-            {/* Engine mode / FFmpeg loading notice */}
             {detectedConfig.mode === 'native-mp4' && (
               <p className="notice">⚡ Hardware-accelerated direct MP4 recording (instant save)</p>
             )}
@@ -496,18 +637,89 @@ export default function App() {
             )}
           </section>
 
-          {/* ── Right panel: Preview & History ── */}
+          {/* ── Right panel: Preview, Quick Tools & History ── */}
           <section className="panel panel-preview" aria-label="Preview and recordings">
-            {previewUrl ? (
+            {activeRecording ? (
               <div className="preview-section">
-                <h2 className="section-title">Preview</h2>
+                <div className="preview-header">
+                  <h2 className="section-title">Preview — {activeRecording.name}</h2>
+                  <div className="preview-toolbar">
+                    <button
+                      className="btn-tool"
+                      onClick={() => previewVideoRef.current && captureVideoFrame(previewVideoRef.current, activeRecording.name)}
+                      title="Save current video frame as PNG"
+                    >
+                      📸 Snapshot
+                    </button>
+                    <button
+                      className={`btn-tool ${trimOpen ? 'btn-tool-active' : ''}`}
+                      onClick={() => setTrimOpen(o => !o)}
+                      title="Trim start/end of video losslessly"
+                    >
+                      ✂️ Trim
+                    </button>
+                    <button
+                      className="btn-tool btn-tool-primary"
+                      onClick={() => downloadRecording(activeRecording)}
+                      title="Download recording"
+                    >
+                      ⬇ Download {activeRecording.format.toUpperCase()}
+                    </button>
+                  </div>
+                </div>
+
                 <video
-                  src={previewUrl}
+                  ref={previewVideoRef}
+                  src={activeRecording.url}
                   controls
                   className="preview-video"
                   preload="metadata"
                   aria-label="Recorded video preview"
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration;
+                    if (Number.isFinite(dur) && dur > 0) {
+                      setVideoDuration(dur);
+                      setTrimStart(0);
+                      setTrimEnd(dur);
+                    }
+                  }}
                 />
+
+                {trimOpen && videoDuration > 0 && (
+                  <div className="trim-bar">
+                    <div className="trim-sliders">
+                      <label className="trim-field">
+                        <span>Start: {formatDuration(trimStart)}</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(0, trimEnd - 0.5)}
+                          step={0.5}
+                          value={trimStart}
+                          onChange={e => setTrimStart(Number(e.target.value))}
+                        />
+                      </label>
+                      <label className="trim-field">
+                        <span>End: {formatDuration(trimEnd)}</span>
+                        <input
+                          type="range"
+                          min={Math.min(videoDuration, trimStart + 0.5)}
+                          max={videoDuration}
+                          step={0.5}
+                          value={trimEnd}
+                          onChange={e => setTrimEnd(Number(e.target.value))}
+                        />
+                      </label>
+                    </div>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={handleTrim}
+                      disabled={trimming || trimEnd <= trimStart}
+                    >
+                      {trimming ? 'Trimming…' : '✂️ Save Trimmed Clip'}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="preview-placeholder" aria-hidden="true">
@@ -521,21 +733,43 @@ export default function App() {
                 <h2 className="section-title">Recordings ({recordings.length})</h2>
                 <ul className="recordings-list" role="list">
                   {recordings.map(rec => (
-                    <li key={rec.id} className={`recording-item ${rec.url === previewUrl ? 'active' : ''}`}>
-                      <button
-                        className="recording-info"
-                        onClick={() => setPreviewUrl(rec.url)}
-                        aria-label={`Preview ${rec.name}`}
-                      >
-                        <span className="rec-format-badge">{rec.format.toUpperCase()}</span>
-                        <div className="rec-meta">
-                          <span className="rec-name">{rec.name}</span>
-                          <span className="rec-details">
-                            {formatDuration(rec.duration)} · {formatBytes(rec.size)}
-                          </span>
-                        </div>
-                      </button>
+                    <li key={rec.id} className={`recording-item ${rec.id === activeRecId ? 'active' : ''}`}>
+                      {editingId === rec.id ? (
+                        <form
+                          className="rename-form"
+                          onSubmit={(e) => { e.preventDefault(); commitRename(rec.id); }}
+                        >
+                          <input
+                            className="rename-input"
+                            value={editingName}
+                            onChange={e => setEditingName(e.target.value)}
+                            onBlur={() => commitRename(rec.id)}
+                            autoFocus
+                            aria-label="Recording name"
+                          />
+                        </form>
+                      ) : (
+                        <button
+                          className="recording-info"
+                          onClick={() => { setActiveRecId(rec.id); setTrimOpen(false); }}
+                          aria-label={`Preview ${rec.name}`}
+                        >
+                          <span className="rec-format-badge">{rec.format.toUpperCase()}</span>
+                          <div className="rec-meta">
+                            <span className="rec-name">{rec.name}</span>
+                            <span className="rec-details">
+                              {formatDuration(rec.duration)} · {formatBytes(rec.size)}
+                            </span>
+                          </div>
+                        </button>
+                      )}
                       <div className="recording-actions">
+                        <button
+                          className="btn-icon-sm"
+                          onClick={() => { setEditingId(rec.id); setEditingName(rec.name); }}
+                          aria-label="Rename recording"
+                          title="Rename"
+                        >✏️</button>
                         <button
                           className="btn-icon-sm"
                           onClick={() => downloadRecording(rec)}
