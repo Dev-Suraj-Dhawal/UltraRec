@@ -2,6 +2,25 @@ export type RecordingState = 'idle' | 'countdown' | 'recording' | 'paused' | 'co
 export type ExportFormat = 'mp4' | 'webm';
 export type Quality = 'low' | 'medium' | 'high';
 export type RecorderMode = 'native-mp4' | 'remux-h264' | 'transcode-mp4' | 'native-webm';
+export type FitMode = 'contain' | 'cover';
+
+export interface DevicePreset {
+  id: string;
+  label: string;
+  ratio: string;
+  width: number;
+  height: number;
+  icon: string;
+}
+
+export const DEVICE_PRESETS: DevicePreset[] = [
+  { id: 'desktop-1080', label: 'Desktop HD', ratio: '16:9', width: 1920, height: 1080, icon: '🖥️' },
+  { id: 'desktop-720', label: 'Desktop 720p', ratio: '16:9', width: 1280, height: 720, icon: '💻' },
+  { id: 'mobile-9-16', label: 'Mobile / Reels', ratio: '9:16', width: 1080, height: 1920, icon: '📱' },
+  { id: 'square-1-1', label: 'Square', ratio: '1:1', width: 1080, height: 1080, icon: '⬜' },
+  { id: 'portrait-4-5', label: 'Social Feed', ratio: '4:5', width: 1080, height: 1350, icon: '📲' },
+  { id: 'tablet-4-3', label: 'Tablet', ratio: '4:3', width: 1440, height: 1080, icon: '📟' },
+];
 
 export interface Recording {
   id: string;

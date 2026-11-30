@@ -1,15 +1,19 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
+import MediaPlayer from './components/MediaPlayer';
 import {
   BITRATE_MAP,
   CRF_MAP,
+  DEVICE_PRESETS,
   captureVideoFrame,
   detectRecorderConfig,
   formatBytes,
   formatDuration,
   generateId,
   sanitizeFilename,
+  type DevicePreset,
   type ExportFormat,
+  type FitMode,
   type Quality,
   type RecorderMode,
   type Recording,
@@ -49,6 +53,12 @@ export default function App() {
   const [trimEnd, setTrimEnd] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [trimming, setTrimming] = useState(false);
+
+  // Screen Size / Device Converter state
+  const [resizeOpen, setResizeOpen] = useState(false);
+  const [fitMode, setFitMode] = useState<FitMode>('contain');
+  const [resizing, setResizing] = useState(false);
+  const [resizeProgress, setResizeProgress] = useState(0);
 
   // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -474,6 +484,72 @@ export default function App() {
     }
   };
 
+  const handleResize = async (preset: DevicePreset) => {
+    if (!activeRecording || resizing) return;
+    setResizing(true);
+    setResizeProgress(0);
+    setError(null);
+    try {
+      if (!ffmpeg.loaded) await ffmpeg.load();
+      const onProgress = ({ progress }: { progress: number }) => {
+        setResizeProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
+      };
+      ffmpeg.on('progress', onProgress);
+
+      const ext = activeRecording.format;
+      const inFile = `resize_in.${ext}`;
+      const outFile = `resize_out.mp4`;
+
+      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
+
+      const vf = fitMode === 'contain'
+        ? `scale=${preset.width}:${preset.height}:force_original_aspect_ratio=decrease,pad=${preset.width}:${preset.height}:(ow-iw)/2:(oh-ih)/2:black`
+        : `scale=${preset.width}:${preset.height}:force_original_aspect_ratio=increase,crop=${preset.width}:${preset.height}`;
+
+      await ffmpeg.exec([
+        '-i', inFile,
+        '-vf', vf,
+        '-c:v', 'libx264',
+        '-preset', 'ultrafast',
+        '-tune', 'zerolatency',
+        '-crf', '22',
+        '-c:a', 'aac',
+        '-movflags', '+faststart',
+        outFile,
+      ]);
+
+      const outData = await ffmpeg.readFile(outFile);
+      ffmpeg.off('progress', onProgress);
+
+      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
+      const resizedBlob = new Blob([bytes], { type: 'video/mp4' });
+
+      await ffmpeg.deleteFile(inFile).catch(() => {});
+      await ffmpeg.deleteFile(outFile).catch(() => {});
+
+      const url = URL.createObjectURL(resizedBlob);
+      const id = generateId();
+      const rec: Recording = {
+        id,
+        url,
+        blob: resizedBlob,
+        name: `${activeRecording.name} (${preset.ratio})`,
+        duration: activeRecording.duration,
+        size: resizedBlob.size,
+        timestamp: Date.now(),
+        format: 'mp4',
+      };
+      setRecordings(prev => [rec, ...prev]);
+      setActiveRecId(id);
+      setResizeOpen(false);
+    } catch {
+      setError('Screen size conversion failed for this clip.');
+    } finally {
+      setResizing(false);
+      setResizeProgress(0);
+    }
+  };
+
   const isRecordingActive = state === 'recording' || state === 'paused' || state === 'countdown';
 
   return (
@@ -653,10 +729,17 @@ export default function App() {
                     </button>
                     <button
                       className={`btn-tool ${trimOpen ? 'btn-tool-active' : ''}`}
-                      onClick={() => setTrimOpen(o => !o)}
+                      onClick={() => { setTrimOpen(o => !o); setResizeOpen(false); }}
                       title="Trim start/end of video losslessly"
                     >
                       ✂️ Trim
+                    </button>
+                    <button
+                      className={`btn-tool ${resizeOpen ? 'btn-tool-active' : ''}`}
+                      onClick={() => { setResizeOpen(o => !o); setTrimOpen(false); }}
+                      title="Convert screen size for Mobile, Desktop, or Social"
+                    >
+                      📐 Resize
                     </button>
                     <button
                       className="btn-tool btn-tool-primary"
@@ -668,22 +751,65 @@ export default function App() {
                   </div>
                 </div>
 
-                <video
-                  ref={previewVideoRef}
+                <MediaPlayer
                   src={activeRecording.url}
-                  controls
-                  className="preview-video"
-                  preload="metadata"
-                  aria-label="Recorded video preview"
-                  onLoadedMetadata={(e) => {
-                    const dur = e.currentTarget.duration;
-                    if (Number.isFinite(dur) && dur > 0) {
-                      setVideoDuration(dur);
-                      setTrimStart(0);
-                      setTrimEnd(dur);
-                    }
+                  videoRef={previewVideoRef}
+                  onDurationLoaded={(dur) => {
+                    setVideoDuration(dur);
+                    setTrimStart(0);
+                    setTrimEnd(dur);
                   }}
                 />
+
+                {resizeOpen && (
+                  <div className="resize-panel">
+                    <div className="resize-header">
+                      <span className="resize-title">📐 Screen Size Converter</span>
+                      <div className="fit-toggle" role="group" aria-label="Fit mode">
+                        <button
+                          type="button"
+                          className={`fit-btn ${fitMode === 'contain' ? 'active' : ''}`}
+                          onClick={() => setFitMode('contain')}
+                          title="Fit entire video inside frame (no cropping)"
+                        >
+                          Fit (No Crop)
+                        </button>
+                        <button
+                          type="button"
+                          className={`fit-btn ${fitMode === 'cover' ? 'active' : ''}`}
+                          onClick={() => setFitMode('cover')}
+                          title="Fill entire frame edge-to-edge (center crop)"
+                        >
+                          Fill (Crop)
+                        </button>
+                      </div>
+                    </div>
+
+                    {resizing ? (
+                      <div className="resize-progress-wrap">
+                        <div className="resize-progress-bar">
+                          <div className="resize-progress-fill" style={{ width: `${resizeProgress}%` }} />
+                        </div>
+                        <span className="resize-progress-text">Converting screen size… {resizeProgress}%</span>
+                      </div>
+                    ) : (
+                      <div className="preset-grid">
+                        {DEVICE_PRESETS.map(preset => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className="preset-card"
+                            onClick={() => handleResize(preset)}
+                          >
+                            <span className="preset-icon" aria-hidden="true">{preset.icon}</span>
+                            <span className="preset-label">{preset.label}</span>
+                            <span className="preset-dims">{preset.ratio} · {preset.width}×{preset.height}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {trimOpen && videoDuration > 0 && (
                   <div className="trim-bar">
