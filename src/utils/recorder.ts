@@ -2,7 +2,7 @@ export type RecordingState = 'idle' | 'countdown' | 'recording' | 'paused' | 'co
 export type ExportFormat = 'mp4' | 'webm';
 export type Quality = 'low' | 'medium' | 'high';
 export type RecorderMode = 'native-mp4' | 'remux-h264' | 'transcode-mp4' | 'native-webm';
-export type FitMode = 'contain' | 'cover';
+export type FitMode = 'blur' | 'cover' | 'contain';
 
 export interface DevicePreset {
   id: string;

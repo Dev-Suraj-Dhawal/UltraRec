@@ -19,6 +19,7 @@ export default function MediaPlayer({ src, videoRef, onDurationLoaded }: MediaPl
   const [muted, setMuted] = useState(false);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
 
   // Reset playback state when source changes
   useEffect(() => {
@@ -26,6 +27,7 @@ export default function MediaPlayer({ src, videoRef, onDurationLoaded }: MediaPl
     setCurrentTime(0);
     setDuration(0);
     setSpeedIdx(1);
+    setVideoDims(null);
   }, [src]);
 
   useEffect(() => {
@@ -117,11 +119,15 @@ export default function MediaPlayer({ src, videoRef, onDurationLoaded }: MediaPl
       }}
       aria-label="Video player"
     >
-      <div className="player-stage" onClick={togglePlay}>
+      <div
+        className={`player-stage ${videoDims && videoDims.h > videoDims.w ? 'player-stage-portrait' : ''}`}
+        onClick={togglePlay}
+      >
         <video
           ref={videoRef}
           src={src}
           className="preview-video"
+          style={videoDims ? { aspectRatio: `${videoDims.w} / ${videoDims.h}` } : undefined}
           preload="metadata"
           playsInline
           onPlay={() => setPlaying(true)}
@@ -129,7 +135,11 @@ export default function MediaPlayer({ src, videoRef, onDurationLoaded }: MediaPl
           onEnded={() => setPlaying(false)}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => {
-            const dur = e.currentTarget.duration;
+            const v = e.currentTarget;
+            if (v.videoWidth && v.videoHeight) {
+              setVideoDims({ w: v.videoWidth, h: v.videoHeight });
+            }
+            const dur = v.duration;
             if (Number.isFinite(dur) && dur > 0) {
               setDuration(dur);
               onDurationLoaded?.(dur);

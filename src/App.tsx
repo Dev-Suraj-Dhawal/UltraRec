@@ -56,7 +56,7 @@ export default function App() {
 
   // Screen Size / Device Converter state
   const [resizeOpen, setResizeOpen] = useState(false);
-  const [fitMode, setFitMode] = useState<FitMode>('contain');
+  const [fitMode, setFitMode] = useState<FitMode>('blur');
   const [resizing, setResizing] = useState(false);
   const [resizeProgress, setResizeProgress] = useState(0);
 
@@ -502,17 +502,36 @@ export default function App() {
 
       await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
 
-      const vf = fitMode === 'contain'
-        ? `scale=${preset.width}:${preset.height}:force_original_aspect_ratio=decrease,pad=${preset.width}:${preset.height}:(ow-iw)/2:(oh-ih)/2:black`
-        : `scale=${preset.width}:${preset.height}:force_original_aspect_ratio=increase,crop=${preset.width}:${preset.height}`;
+      const { width: w, height: h } = preset;
+
+      let filterArgs: string[];
+      if (fitMode === 'blur') {
+        const filterComplex =
+          `[0:v]split=2[bg][fg];` +
+          `[bg]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},gblur=sigma=24,setsar=1[bg_blur];` +
+          `[fg]scale=${w}:${h}:force_original_aspect_ratio=decrease,setsar=1[fg_scaled];` +
+          `[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,setsar=1[v]`;
+        filterArgs = ['-filter_complex', filterComplex, '-map', '[v]', '-map', '0:a?'];
+      } else if (fitMode === 'cover') {
+        filterArgs = [
+          '-vf',
+          `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`,
+        ];
+      } else {
+        filterArgs = [
+          '-vf',
+          `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:#0d0f14,setsar=1`,
+        ];
+      }
 
       await ffmpeg.exec([
         '-i', inFile,
-        '-vf', vf,
+        ...filterArgs,
         '-c:v', 'libx264',
         '-preset', 'ultrafast',
         '-tune', 'zerolatency',
         '-crf', '22',
+        '-pix_fmt', 'yuv420p',
         '-c:a', 'aac',
         '-movflags', '+faststart',
         outFile,
@@ -768,11 +787,11 @@ export default function App() {
                       <div className="fit-toggle" role="group" aria-label="Fit mode">
                         <button
                           type="button"
-                          className={`fit-btn ${fitMode === 'contain' ? 'active' : ''}`}
-                          onClick={() => setFitMode('contain')}
-                          title="Fit entire video inside frame (no cropping)"
+                          className={`fit-btn ${fitMode === 'blur' ? 'active' : ''}`}
+                          onClick={() => setFitMode('blur')}
+                          title="Blurred background with full uncropped video centered (Reels/Shorts style)"
                         >
-                          Fit (No Crop)
+                          Blur BG
                         </button>
                         <button
                           type="button"
@@ -781,6 +800,14 @@ export default function App() {
                           title="Fill entire frame edge-to-edge (center crop)"
                         >
                           Fill (Crop)
+                        </button>
+                        <button
+                          type="button"
+                          className={`fit-btn ${fitMode === 'contain' ? 'active' : ''}`}
+                          onClick={() => setFitMode('contain')}
+                          title="Fit entire video inside dark frame (no cropping)"
+                        >
+                          Dark Pad
                         </button>
                       </div>
                     </div>
