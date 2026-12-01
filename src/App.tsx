@@ -2,6 +2,26 @@ import { useRef, useState, useCallback, useEffect } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import MediaPlayer from './components/MediaPlayer';
 import {
+  BrandMark,
+  IconCamera,
+  IconDownload,
+  IconEdit,
+  IconFilm,
+  IconMic,
+  IconMoon,
+  IconPause,
+  IconPlay,
+  IconRecord,
+  IconResize,
+  IconSnapshot,
+  IconSpeaker,
+  IconStop,
+  IconSun,
+  IconTimer,
+  IconTrash,
+  IconTrim,
+} from './components/Icons';
+import {
   BITRATE_MAP,
   CRF_MAP,
   DEVICE_PRESETS,
@@ -576,11 +596,15 @@ export default function App() {
       {/* ── Header ── */}
       <header className="app-header">
         <div className="header-brand">
-          <span className="brand-icon" aria-hidden="true">⚡</span>
+          <BrandMark className="brand-mark" />
           <span className="brand-name">UltraRec</span>
-          <span className="brand-badge">PRO</span>
+          <span className="brand-badge">STUDIO</span>
         </div>
         <nav className="header-actions">
+          <span className="trust-pill">
+            <span className="trust-dot" aria-hidden="true" />
+            100% Local · 60fps
+          </span>
           <span className="shortcut-hint" title="Keyboard shortcuts: Alt+R to Start/Stop, Alt+P to Pause/Resume">
             <kbd>Alt</kbd>+<kbd>R</kbd> Record · <kbd>Alt</kbd>+<kbd>P</kbd> Pause
           </span>
@@ -590,7 +614,7 @@ export default function App() {
             aria-label="Toggle theme"
             title="Toggle theme"
           >
-            {theme === 'dark' ? '☀️' : '🌙'}
+            {theme === 'dark' ? <IconSun width={18} height={18} /> : <IconMoon width={18} height={18} />}
           </button>
         </nav>
       </header>
@@ -616,18 +640,18 @@ export default function App() {
                   ) : state === 'converting' ? (
                     <span className="converting-pct">{convertProgress}%</span>
                   ) : (
-                    <span className="idle-icon" aria-hidden="true">🎬</span>
+                    <IconRecord className="idle-svg" width={36} height={36} />
                   )}
                 </div>
               </div>
 
               <p className="status-label">
-                {state === 'idle' && 'Ready to record'}
+                {state === 'idle' && 'Ready to capture'}
                 {state === 'countdown' && `Starting in ${countdown}…`}
-                {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Recording…</>}
-                {state === 'paused' && '⏸ Paused'}
-                {state === 'converting' && `Converting to ${format.toUpperCase()}…`}
-                {state === 'done' && '✅ Recording saved!'}
+                {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Live Recording</>}
+                {state === 'paused' && 'Recording Paused'}
+                {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
+                {state === 'done' && 'Clip Ready'}
               </p>
             </div>
 
@@ -637,21 +661,22 @@ export default function App() {
                   className="btn btn-primary btn-large"
                   onClick={state === 'done' ? () => { setState('idle'); setActiveRecId(null); } : startRecording}
                 >
-                  {state === 'done' ? '🔄 New Recording' : '▶ Start Recording'}
+                  <IconRecord width={18} height={18} />
+                  {state === 'done' ? 'New Recording' : 'Start Recording'}
                 </button>
               )}
               {state === 'countdown' && (
                 <button className="btn btn-danger btn-large" onClick={stopRecording}>
-                  ✕ Cancel Countdown
+                  Cancel Countdown
                 </button>
               )}
               {(state === 'recording' || state === 'paused') && (
                 <>
                   <button className="btn btn-warning" onClick={pauseResume}>
-                    {state === 'paused' ? '▶ Resume' : '⏸ Pause'}
+                    {state === 'paused' ? <><IconPlay width={16} height={16} /> Resume</> : <><IconPause width={16} height={16} /> Pause</>}
                   </button>
                   <button className="btn btn-danger" onClick={stopRecording}>
-                    ⏹ Stop
+                    <IconStop width={16} height={16} /> Stop
                   </button>
                 </>
               )}
@@ -659,48 +684,85 @@ export default function App() {
 
             {!isRecordingActive && state !== 'converting' && (
               <div className="settings-grid">
-                <div className="setting-row-2">
-                  <div className="setting-group">
-                    <label className="setting-label" htmlFor="format-select">Export Format</label>
-                    <select id="format-select" className="select" value={format} onChange={e => setFormat(e.target.value as ExportFormat)}>
-                      <option value="mp4">MP4 (H.264)</option>
-                      <option value="webm">WebM (VP9)</option>
-                    </select>
-                  </div>
-
-                  <div className="setting-group">
-                    <label className="setting-label" htmlFor="quality-select">Quality</label>
-                    <select id="quality-select" className="select" value={quality} onChange={e => setQuality(e.target.value as Quality)}>
-                      <option value="high">High (10 Mbps)</option>
-                      <option value="medium">Medium (5 Mbps)</option>
-                      <option value="low">Low (2.5 Mbps)</option>
-                    </select>
+                <div className="setting-group">
+                  <span className="setting-label">Output Format</span>
+                  <div className="segmented-control" role="radiogroup" aria-label="Export Format">
+                    {(['mp4', 'webm'] as const).map(fmt => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        role="radio"
+                        aria-checked={format === fmt}
+                        className={`seg-btn ${format === fmt ? 'active' : ''}`}
+                        onClick={() => setFormat(fmt)}
+                      >
+                        {fmt === 'mp4' ? 'MP4 · H.264' : 'WebM · VP9'}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
                 <div className="setting-group">
-                  <label className="setting-label">Capture Options</label>
-                  <div className="toggle-row">
-                    <label className="toggle">
-                      <input type="checkbox" checked={micEnabled} onChange={e => setMicEnabled(e.target.checked)} />
-                      <span className="toggle-track" />
-                      <span className="toggle-text">🎙 Microphone</span>
-                    </label>
-                    <label className="toggle">
-                      <input type="checkbox" checked={systemAudio} onChange={e => setSystemAudio(e.target.checked)} />
-                      <span className="toggle-track" />
-                      <span className="toggle-text">🔊 System Audio</span>
-                    </label>
-                    <label className="toggle">
-                      <input type="checkbox" checked={cameraEnabled} onChange={e => setCameraEnabled(e.target.checked)} />
-                      <span className="toggle-track" />
-                      <span className="toggle-text">📷 Camera Bubble (PiP)</span>
-                    </label>
-                    <label className="toggle">
-                      <input type="checkbox" checked={countdownEnabled} onChange={e => setCountdownEnabled(e.target.checked)} />
-                      <span className="toggle-track" />
-                      <span className="toggle-text">⏱ 3-Sec Countdown</span>
-                    </label>
+                  <span className="setting-label">Bitrate Quality</span>
+                  <div className="segmented-control" role="radiogroup" aria-label="Quality">
+                    {([
+                      { id: 'low', label: '2.5M' },
+                      { id: 'medium', label: '5M' },
+                      { id: 'high', label: '10M' },
+                    ] as const).map(q => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={quality === q.id}
+                        className={`seg-btn ${quality === q.id ? 'active' : ''}`}
+                        onClick={() => setQuality(q.id)}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="setting-group">
+                  <span className="setting-label">Capture Sources</span>
+                  <div className="source-matrix">
+                    <button
+                      type="button"
+                      className={`source-card ${micEnabled ? 'active' : ''}`}
+                      onClick={() => setMicEnabled(v => !v)}
+                      aria-pressed={micEnabled}
+                    >
+                      <IconMic width={17} height={17} />
+                      <span>Microphone</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`source-card ${systemAudio ? 'active' : ''}`}
+                      onClick={() => setSystemAudio(v => !v)}
+                      aria-pressed={systemAudio}
+                    >
+                      <IconSpeaker width={17} height={17} />
+                      <span>System Audio</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`source-card ${cameraEnabled ? 'active' : ''}`}
+                      onClick={() => setCameraEnabled(v => !v)}
+                      aria-pressed={cameraEnabled}
+                    >
+                      <IconCamera width={17} height={17} />
+                      <span>Camera PiP</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`source-card ${countdownEnabled ? 'active' : ''}`}
+                      onClick={() => setCountdownEnabled(v => !v)}
+                      aria-pressed={countdownEnabled}
+                    >
+                      <IconTimer width={17} height={17} />
+                      <span>3s Timer</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -744,28 +806,28 @@ export default function App() {
                       onClick={() => previewVideoRef.current && captureVideoFrame(previewVideoRef.current, activeRecording.name)}
                       title="Save current video frame as PNG"
                     >
-                      📸 Snapshot
+                      <IconSnapshot width={15} height={15} /> Snapshot
                     </button>
                     <button
                       className={`btn-tool ${trimOpen ? 'btn-tool-active' : ''}`}
                       onClick={() => { setTrimOpen(o => !o); setResizeOpen(false); }}
                       title="Trim start/end of video losslessly"
                     >
-                      ✂️ Trim
+                      <IconTrim width={15} height={15} /> Trim
                     </button>
                     <button
                       className={`btn-tool ${resizeOpen ? 'btn-tool-active' : ''}`}
                       onClick={() => { setResizeOpen(o => !o); setTrimOpen(false); }}
                       title="Convert screen size for Mobile, Desktop, or Social"
                     >
-                      📐 Resize
+                      <IconResize width={15} height={15} /> Resize
                     </button>
                     <button
                       className="btn-tool btn-tool-primary"
                       onClick={() => downloadRecording(activeRecording)}
                       title="Download recording"
                     >
-                      ⬇ Download {activeRecording.format.toUpperCase()}
+                      <IconDownload width={15} height={15} /> {activeRecording.format.toUpperCase()}
                     </button>
                   </div>
                 </div>
@@ -828,9 +890,16 @@ export default function App() {
                             className="preset-card"
                             onClick={() => handleResize(preset)}
                           >
-                            <span className="preset-icon" aria-hidden="true">{preset.icon}</span>
+                            <div className="preset-card-top">
+                              <span
+                                className="preset-frame-preview"
+                                style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
+                                aria-hidden="true"
+                              />
+                              <span className="preset-ratio-pill">{preset.ratio}</span>
+                            </div>
                             <span className="preset-label">{preset.label}</span>
-                            <span className="preset-dims">{preset.ratio} · {preset.width}×{preset.height}</span>
+                            <span className="preset-dims">{preset.width} × {preset.height}</span>
                           </button>
                         ))}
                       </div>
@@ -875,9 +944,19 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="preview-placeholder" aria-hidden="true">
-                <span className="placeholder-icon">🎥</span>
-                <p>Your recording will appear here</p>
+              <div className="preview-placeholder">
+                <div className="placeholder-icon-ring" aria-hidden="true">
+                  <IconFilm width={28} height={28} />
+                </div>
+                <h2 className="placeholder-title">Studio Stage</h2>
+                <p className="placeholder-subtitle">Capture your screen, webcam, and audio with zero uploads.</p>
+                <div className="workflow-steps" aria-hidden="true">
+                  <span className="workflow-step"><em>1</em> Pick screen</span>
+                  <span className="workflow-sep">→</span>
+                  <span className="workflow-step"><em>2</em> Record</span>
+                  <span className="workflow-sep">→</span>
+                  <span className="workflow-step"><em>3</em> Trim &amp; Resize</span>
+                </div>
               </div>
             )}
 
@@ -922,19 +1001,19 @@ export default function App() {
                           onClick={() => { setEditingId(rec.id); setEditingName(rec.name); }}
                           aria-label="Rename recording"
                           title="Rename"
-                        >✏️</button>
+                        ><IconEdit width={14} height={14} /></button>
                         <button
                           className="btn-icon-sm"
                           onClick={() => downloadRecording(rec)}
                           aria-label="Download recording"
                           title="Download"
-                        >⬇</button>
+                        ><IconDownload width={14} height={14} /></button>
                         <button
                           className="btn-icon-sm btn-icon-danger"
                           onClick={() => deleteRecording(rec.id)}
                           aria-label="Delete recording"
                           title="Delete"
-                        >🗑</button>
+                        ><IconTrash width={14} height={14} /></button>
                       </div>
                     </li>
                   ))}
