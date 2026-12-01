@@ -6,7 +6,6 @@ import {
   IconCamera,
   IconDownload,
   IconEdit,
-  IconFilm,
   IconMic,
   IconMoon,
   IconPause,
@@ -20,6 +19,7 @@ import {
   IconTimer,
   IconTrash,
   IconTrim,
+  StudioStageIllustration,
 } from './components/Icons';
 import {
   BITRATE_MAP,
@@ -600,6 +600,15 @@ export default function App() {
           <span className="brand-name">UltraRec</span>
           <span className="brand-badge">STUDIO</span>
         </div>
+
+        <div className="header-center" aria-hidden="true">
+          <span className={`mode-step ${!activeRecording ? 'active' : ''}`}>Record</span>
+          <span className="mode-dot">·</span>
+          <span className={`mode-step ${activeRecording && (trimOpen || resizeOpen) ? 'active' : ''}`}>Edit</span>
+          <span className="mode-dot">·</span>
+          <span className={`mode-step ${activeRecording && !trimOpen && !resizeOpen ? 'active' : ''}`}>Create</span>
+        </div>
+
         <nav className="header-actions">
           <span className="trust-pill">
             <span className="trust-dot" aria-hidden="true" />
@@ -631,27 +640,37 @@ export default function App() {
           {/* ── Left panel: Controls ── */}
           <section className="panel panel-controls" aria-label="Recording controls">
             <div className="recorder-hero">
-              <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : state === 'countdown' ? 'ring-countdown' : ''}`}>
-                <div className="status-ring-inner">
-                  {state === 'countdown' ? (
-                    <span className="countdown-display">{countdown}</span>
-                  ) : state === 'recording' || state === 'paused' ? (
-                    <span className="timer-display">{formatDuration(elapsed)}</span>
-                  ) : state === 'converting' ? (
-                    <span className="converting-pct">{convertProgress}%</span>
-                  ) : (
-                    <IconRecord className="idle-svg" width={36} height={36} />
-                  )}
+              <div className="hero-dial-wrap">
+                <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
+                  <span /><span /><span /><span /><span /><span />
+                </div>
+
+                <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : state === 'countdown' ? 'ring-countdown' : ''}`}>
+                  <div className="status-ring-inner">
+                    {state === 'countdown' ? (
+                      <span className="countdown-display">{countdown}</span>
+                    ) : state === 'recording' || state === 'paused' ? (
+                      <span className="timer-display">{formatDuration(elapsed)}</span>
+                    ) : state === 'converting' ? (
+                      <span className="converting-pct">{convertProgress}%</span>
+                    ) : (
+                      <IconRecord className="idle-svg" width={36} height={36} />
+                    )}
+                  </div>
+                </div>
+
+                <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
+                  <span /><span /><span /><span /><span /><span />
                 </div>
               </div>
 
               <p className="status-label">
-                {state === 'idle' && 'Ready to capture'}
+                {state === 'idle' && <><span className="dot-ready" aria-hidden="true" /> Ready to capture</>}
                 {state === 'countdown' && `Starting in ${countdown}…`}
                 {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Live Recording</>}
                 {state === 'paused' && 'Recording Paused'}
                 {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
-                {state === 'done' && 'Clip Ready'}
+                {state === 'done' && <><span className="dot-ready" aria-hidden="true" /> Clip Ready</>}
               </p>
             </div>
 
@@ -781,17 +800,17 @@ export default function App() {
               </div>
             )}
 
-            {detectedConfig.mode === 'native-mp4' && (
-              <p className="notice">⚡ Hardware-accelerated direct MP4 recording (instant save)</p>
-            )}
-            {detectedConfig.mode === 'remux-h264' && (
-              <p className="notice">
-                {ffmpegLoaded ? '⚡ Fast H.264 stream-copy remuxing ready' : '⏳ Preparing fast MP4 remux engine…'}
-              </p>
-            )}
-            {detectedConfig.mode === 'transcode-mp4' && !ffmpegLoaded && (
-              <p className="notice">⏳ Preparing MP4 engine in background…</p>
-            )}
+            <div className="engine-status-bar">
+              <span className="engine-status-text">
+                {detectedConfig.mode === 'native-mp4' && 'Hardware-accelerated direct MP4 recording'}
+                {detectedConfig.mode === 'remux-h264' && (ffmpegLoaded ? 'Fast H.264 stream-copy remuxing ready' : 'Preparing fast MP4 remux engine…')}
+                {detectedConfig.mode === 'transcode-mp4' && (ffmpegLoaded ? 'MP4 encoding engine ready' : 'Preparing MP4 engine in background…')}
+                {detectedConfig.mode === 'native-webm' && 'Direct VP9 WebM capture (instant save)'}
+              </span>
+              <span className="engine-pill">
+                {detectedConfig.mode === 'native-mp4' || detectedConfig.mode === 'native-webm' ? 'Ultra Fast' : ffmpegLoaded ? 'Ready' : 'Loading'}
+              </span>
+            </div>
           </section>
 
           {/* ── Right panel: Preview, Quick Tools & History ── */}
@@ -945,10 +964,10 @@ export default function App() {
               </div>
             ) : (
               <div className="preview-placeholder">
-                <div className="placeholder-icon-ring" aria-hidden="true">
-                  <IconFilm width={28} height={28} />
-                </div>
-                <h2 className="placeholder-title">Studio Stage</h2>
+                <StudioStageIllustration className="stage-illustration" />
+                <h2 className="placeholder-title">
+                  Studio <span className="placeholder-title-accent">Stage</span>
+                </h2>
                 <p className="placeholder-subtitle">Capture your screen, webcam, and audio with zero uploads.</p>
                 <div className="workflow-steps" aria-hidden="true">
                   <span className="workflow-step"><em>1</em> Pick screen</span>
@@ -1025,7 +1044,8 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <p>UltraRec — 100% in-browser, no uploads, no server. Your recordings stay on your device.</p>
+        <span>UltraRec — 100% in-browser, no uploads, no server. Your recordings stay on your device.</span>
+        <span className="footer-right">Secure · Fast · Local</span>
       </footer>
     </div>
   );

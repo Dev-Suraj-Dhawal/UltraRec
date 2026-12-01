@@ -5,9 +5,62 @@ type IconProps = SVGProps<SVGSVGElement>;
 export function BrandMark(props: IconProps) {
   return (
     <svg viewBox="0 0 28 28" fill="none" aria-hidden="true" {...props}>
-      <rect x="1.5" y="1.5" width="25" height="25" rx="7.5" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.5" />
-      <circle cx="14" cy="14" r="8.5" stroke="#38bdf8" strokeWidth="1.75" strokeDasharray="4 3" />
-      <circle cx="14" cy="14" r="4.5" fill="#ef4444" />
+      <rect x="3" y="11" width="2.5" height="6" rx="1.25" fill="#22D3EE" opacity="0.7" />
+      <rect x="7.5" y="7" width="2.5" height="14" rx="1.25" fill="#22D3EE" opacity="0.9" />
+      <rect x="12" y="4" width="2.5" height="20" rx="1.25" fill="#38BDF8" />
+      <rect x="16.5" y="8" width="2.5" height="12" rx="1.25" fill="#22D3EE" opacity="0.9" />
+      <rect x="21" y="10" width="2.5" height="8" rx="1.25" fill="#22D3EE" opacity="0.7" />
+    </svg>
+  );
+}
+
+export function StudioStageIllustration(props: IconProps) {
+  return (
+    <svg viewBox="0 0 320 170" fill="none" aria-hidden="true" {...props}>
+      <defs>
+        <linearGradient id="stage-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#0891B2" stopOpacity="0.05" />
+        </linearGradient>
+        <linearGradient id="card-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#1B2E3B" />
+          <stop offset="100%" stopColor="#0E1A24" />
+        </linearGradient>
+      </defs>
+
+      {/* Pedestal rings */}
+      <ellipse cx="160" cy="142" rx="115" ry="18" stroke="#22D3EE" strokeOpacity="0.18" strokeWidth="1" />
+      <ellipse cx="160" cy="142" rx="74" ry="11" fill="#22D3EE" fillOpacity="0.1" stroke="#22D3EE" strokeOpacity="0.4" strokeWidth="1.2" />
+      <ellipse cx="160" cy="142" rx="34" ry="5" fill="#22D3EE" fillOpacity="0.45" />
+
+      {/* Main Studio Window Card */}
+      <rect x="92" y="28" width="136" height="94" rx="12" fill="url(#card-bg)" stroke="#22D3EE" strokeOpacity="0.35" strokeWidth="1.25" />
+      {/* Window traffic lights */}
+      <circle cx="107" cy="42" r="3" fill="#EF4444" fillOpacity="0.85" />
+      <circle cx="117" cy="42" r="3" fill="#F59E0B" fillOpacity="0.85" />
+      <circle cx="127" cy="42" r="3" fill="#22C55E" fillOpacity="0.85" />
+      <line x1="92" y1="52" x2="228" y2="52" stroke="#22D3EE" strokeOpacity="0.14" strokeWidth="1" />
+
+      {/* Play triangle */}
+      <circle cx="160" cy="86" r="21" fill="url(#stage-glow)" stroke="#22D3EE" strokeOpacity="0.45" strokeWidth="1.2" />
+      <path d="M155 77.5L169 86L155 94.5V77.5Z" fill="#E0F2FE" />
+
+      {/* Floating Left Crop Card */}
+      <rect x="44" y="56" width="38" height="38" rx="9" fill="#13232F" stroke="#22D3EE" strokeOpacity="0.3" strokeWidth="1" />
+      <path d="M56 69v-3h3M67 66h3v3M70 79v3h-3M59 82h-3v-3" stroke="#22D3EE" strokeWidth="1.6" strokeLinecap="round" />
+
+      {/* Floating Right Waveform Card */}
+      <rect x="236" y="38" width="46" height="30" rx="8" fill="#13232F" stroke="#22D3EE" strokeOpacity="0.3" strokeWidth="1" />
+      <rect x="246" y="50" width="2.2" height="6" rx="1" fill="#22D3EE" />
+      <rect x="251" y="46" width="2.2" height="14" rx="1" fill="#38BDF8" />
+      <rect x="256" y="43" width="2.2" height="20" rx="1" fill="#22D3EE" />
+      <rect x="261" y="47" width="2.2" height="12" rx="1" fill="#38BDF8" />
+      <rect x="266" y="50" width="2.2" height="6" rx="1" fill="#22D3EE" />
+
+      {/* Floating Right Camera Card */}
+      <rect x="238" y="80" width="40" height="34" rx="8" fill="#13232F" stroke="#22D3EE" strokeOpacity="0.3" strokeWidth="1" />
+      <rect x="248" y="90" width="14" height="11" rx="2" stroke="#E0F2FE" strokeWidth="1.4" />
+      <circle cx="255" cy="95.5" r="2.2" fill="#22D3EE" />
     </svg>
   );
 }
