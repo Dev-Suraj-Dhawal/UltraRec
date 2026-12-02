@@ -4,28 +4,28 @@
    ───────────────────────────────────────────────────────────── */
 
 :root {
-  --accent: #F59E0B;
-  --accent-bright: #FBBF24;
-  --accent-strong: #D97706;
-  --accent-soft: rgba(245, 158, 11, 0.13);
+  --accent: #E5A93C;
+  --accent-bright: #F0B952;
+  --accent-strong: #C98D24;
+  --accent-soft: rgba(229, 169, 60, 0.12);
   --accent-glow: transparent;
 
-  --bg: #0B0E17;
+  --bg: #101012;
   --bg-ambient: none;
 
-  --surface-1: #121726;
-  --surface-2: #192033;
-  --surface-3: #212A42;
-  --bg-input: #0E1320;
+  --surface-1: #17171A;
+  --surface-2: #1F1F24;
+  --surface-3: #28282E;
+  --bg-input: #131316;
 
-  --border: rgba(226, 232, 240, 0.1);
-  --border-hover: rgba(251, 191, 36, 0.32);
-  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --border: rgba(245, 243, 238, 0.09);
+  --border-hover: rgba(245, 243, 238, 0.18);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
-  --text-primary: #F8FAFC;
-  --text-secondary: #CBD5E1;
-  --text-muted: #94A3B8;
-  --text-label: #FBBF24;
+  --text-primary: #F5F3EE;
+  --text-secondary: #C6C1B8;
+  --text-muted: #969188;
+  --text-label: #E5B869;
 
   --danger: #EF4444;
   --warning: #F59E0B;
@@ -372,11 +372,11 @@ body {
   align-items: stretch;
 }
 
-/* ── Panels ── */
+/* ── Panels & Creative Geometric Shapes ── */
 .panel {
-  background: linear-gradient(180deg, var(--surface-1) 0%, color-mix(in srgb, var(--surface-1) 92%, var(--bg)) 100%);
+  background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 20px 6px 20px 6px;
   padding: 1.5rem;
   box-shadow: var(--shadow-panel);
   transition: border-color var(--transition);
@@ -389,6 +389,13 @@ body {
 .panel-controls {
   display: flex;
   flex-direction: column;
+  border-radius: 26px 8px 26px 8px;
+}
+
+.panel-preview {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px 26px 8px 26px;
 }
 
 /* ── Recorder Hero & Flanking Waveforms ── */
@@ -449,30 +456,43 @@ body {
 .status-ring {
   width: 118px;
   height: 118px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border-hover);
+  clip-path: polygon(29% 0%, 71% 0%, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0% 71%, 0% 29%);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
+  background: var(--surface-3);
+  transition: background-color 0.25s ease, transform 0.25s ease;
+}
+
+.status-ring::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  clip-path: polygon(29% 0%, 71% 0%, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0% 71%, 0% 29%);
   background: var(--surface-2);
-  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.status-ring-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .status-ring.ring-recording {
-  border-color: var(--live);
-  border-width: 2px;
+  background: var(--live);
 }
 
 .status-ring.ring-paused {
-  border-color: var(--warning);
-  border-width: 2px;
+  background: var(--warning);
 }
 
 .status-ring.ring-converting,
 .status-ring.ring-countdown {
-  border-color: var(--accent-bright);
-  border-width: 2px;
+  background: var(--accent-bright);
 }
 
 .status-ring-inner {
@@ -583,8 +603,10 @@ body {
 
 .btn-primary {
   background: var(--accent);
-  color: #041319;
+  color: #101012;
   font-weight: 700;
+  border-radius: 0;
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   box-shadow: none;
 }
 [data-theme="light"] .btn-primary {
@@ -718,7 +740,7 @@ body {
   gap: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 14px 4px 14px 4px;
   padding: 0.58rem 0.7rem;
   color: var(--text-secondary);
   font-size: 0.78rem;
@@ -1103,7 +1125,7 @@ body {
   gap: 0.3rem;
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 4px 16px 4px 16px;
   padding: 0.7rem 0.8rem;
   cursor: pointer;
   text-align: left;
@@ -1229,7 +1251,7 @@ body {
   min-height: 440px;
   padding: 2.5rem 2rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 6px 22px 6px 22px;
   background: var(--surface-2);
   margin-bottom: 1.5rem;
 }
@@ -1324,7 +1346,7 @@ body {
   gap: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 14px 4px 14px 4px;
   padding: 0.55rem 0.75rem;
   transition: border-color var(--transition), background var(--transition);
 }
