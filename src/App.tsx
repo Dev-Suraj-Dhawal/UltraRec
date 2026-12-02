@@ -39,6 +39,13 @@ import {
   type Recording,
   type RecordingState,
 } from './utils/recorder';
+import {
+  getQuests,
+  getRankInfo,
+  loadStats,
+  saveStats,
+  type GamificationStats,
+} from './utils/gamification';
 import './index.css';
 
 // ─── FFmpeg singleton ────────────────────────────────────────────────────────
@@ -80,6 +87,11 @@ export default function App() {
   const [resizing, setResizing] = useState(false);
   const [resizeProgress, setResizeProgress] = useState(0);
 
+  // Gamification HUD state
+  const [stats, setStats] = useState<GamificationStats>(loadStats);
+  const [xpToast, setXpToast] = useState<string | null>(null);
+  const xpToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const recordedChunks = useRef<Blob[]>([]);
@@ -99,6 +111,23 @@ export default function App() {
 
   const detectedConfig = detectRecorderConfig(format);
   const activeRecording = recordings.find(r => r.id === activeRecId) ?? null;
+  const rank = getRankInfo(stats.xp);
+  const quests = getQuests(stats);
+
+  const awardXp = useCallback((amount: number, reason: string, patch?: Partial<GamificationStats>) => {
+    setStats(prev => {
+      const next: GamificationStats = {
+        ...prev,
+        ...patch,
+        xp: prev.xp + amount,
+      };
+      saveStats(next);
+      return next;
+    });
+    setXpToast(`+${amount} XP · ${reason}`);
+    if (xpToastTimerRef.current) clearTimeout(xpToastTimerRef.current);
+    xpToastTimerRef.current = setTimeout(() => setXpToast(null), 2600);
+  }, []);
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
@@ -185,7 +214,8 @@ export default function App() {
     setActiveRecId(id);
     setTrimOpen(false);
     setState('done');
-  }, []);
+    awardXp(50, 'Clip Captured', { recordingsCount: stats.recordingsCount + 1 });
+  }, [awardXp, stats.recordingsCount]);
 
   const handleStop = useCallback(async () => {
     const duration = elapsedRef.current;
@@ -436,6 +466,7 @@ export default function App() {
     a.href = rec.url;
     a.download = `${sanitizeFilename(rec.name)}.${rec.format}`;
     a.click();
+    awardXp(10, 'Clip Exported', { downloadsCount: stats.downloadsCount + 1 });
   };
 
   const deleteRecording = (id: string) => {
@@ -497,6 +528,7 @@ export default function App() {
       setRecordings(prev => [rec, ...prev]);
       setActiveRecId(id);
       setTrimOpen(false);
+      awardXp(20, 'Clip Trimmed', { trimsCount: stats.trimsCount + 1 });
     } catch {
       setError('Quick trim failed for this clip.');
     } finally {
@@ -581,6 +613,7 @@ export default function App() {
       setRecordings(prev => [rec, ...prev]);
       setActiveRecId(id);
       setResizeOpen(false);
+      awardXp(30, `Resized ${preset.ratio}`, { resizesCount: stats.resizesCount + 1 });
     } catch {
       setError('Screen size conversion failed for this clip.');
     } finally {
@@ -593,25 +626,29 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {/* ── Header ── */}
+      {/* ── Header HUD ── */}
       <header className="app-header">
         <div className="header-brand">
           <BrandMark className="brand-mark" />
           <span className="brand-name">UltraRec</span>
-          <span className="brand-badge">STUDIO</span>
+          <span className="brand-badge">LVL {rank.level}</span>
         </div>
 
-        <div className="header-center" aria-hidden="true">
-          <span className={`mode-step ${!activeRecording ? 'active' : ''}`}>Record</span>
-          <span className="mode-dot">·</span>
-          <span className={`mode-step ${activeRecording && (trimOpen || resizeOpen) ? 'active' : ''}`}>Edit</span>
-          <span className="mode-dot">·</span>
-          <span className={`mode-step ${activeRecording && !trimOpen && !resizeOpen ? 'active' : ''}`}>Create</span>
+        <div className="hud-xp-wrap" title={`${rank.title} · ${stats.xp} Total XP`}>
+          <div className="hud-xp-meta">
+            <span className="hud-rank-title">{rank.title}</span>
+            <span className="hud-xp-numbers">
+              {rank.nextLevelXp > 0 ? `${rank.currentLevelXp} / ${rank.nextLevelXp} XP` : `${stats.xp} XP · MAX`}
+            </span>
+          </div>
+          <div className="hud-xp-track">
+            <div className="hud-xp-fill" style={{ width: `${rank.progressPct}%` }} />
+          </div>
         </div>
 
         <nav className="header-actions">
           <span className="trust-pill">
-            100% Local · 60fps
+            {stats.xp} XP
           </span>
           <span className="shortcut-hint" title="Keyboard shortcuts: Alt+R to Start/Stop, Alt+P to Pause/Resume">
             <kbd>Alt</kbd>+<kbd>R</kbd> Record · <kbd>Alt</kbd>+<kbd>P</kbd> Pause
@@ -628,6 +665,11 @@ export default function App() {
       </header>
 
       <main className="app-main">
+        {xpToast && (
+          <div className="xp-toast" role="status" aria-live="polite">
+            {xpToast}
+          </div>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             <span>⚠️ {error}</span>
@@ -821,7 +863,12 @@ export default function App() {
                   <div className="preview-toolbar">
                     <button
                       className="btn-tool"
-                      onClick={() => previewVideoRef.current && captureVideoFrame(previewVideoRef.current, activeRecording.name)}
+                      onClick={() => {
+                        if (previewVideoRef.current) {
+                          captureVideoFrame(previewVideoRef.current, activeRecording.name);
+                          awardXp(15, 'Frame Snapshot', { snapshotsCount: stats.snapshotsCount + 1 });
+                        }
+                      }}
                       title="Save current video frame as PNG"
                     >
                       <IconSnapshot width={15} height={15} /> Snapshot
@@ -965,15 +1012,17 @@ export default function App() {
               <div className="preview-placeholder">
                 <StudioStageIllustration className="stage-illustration" />
                 <h2 className="placeholder-title">
-                  Studio <span className="placeholder-title-accent">Stage</span>
+                  Mission <span className="placeholder-title-accent">Control</span>
                 </h2>
-                <p className="placeholder-subtitle">Capture your screen, webcam, and audio with zero uploads.</p>
-                <div className="workflow-steps" aria-hidden="true">
-                  <span className="workflow-step"><em>1</em> Pick screen</span>
-                  <span className="workflow-sep">→</span>
-                  <span className="workflow-step"><em>2</em> Record</span>
-                  <span className="workflow-sep">→</span>
-                  <span className="workflow-step"><em>3</em> Trim &amp; Resize</span>
+                <p className="placeholder-subtitle">Capture clips, trim, and resize to earn XP and unlock creator ranks.</p>
+                <div className="quest-board" aria-label="Creator Quests">
+                  {quests.map(q => (
+                    <div key={q.id} className={`quest-row ${q.completed ? 'quest-done' : ''}`}>
+                      <span className="quest-check" aria-hidden="true">{q.completed ? '✓' : '○'}</span>
+                      <span className="quest-title">{q.title}</span>
+                      <span className="quest-xp">+{q.rewardXp} XP</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
