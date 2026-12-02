@@ -29,9 +29,8 @@ export function StudioStageIllustration(props: IconProps) {
       </defs>
 
       {/* Pedestal rings */}
-      <ellipse cx="160" cy="142" rx="115" ry="18" stroke="#22D3EE" strokeOpacity="0.18" strokeWidth="1" />
-      <ellipse cx="160" cy="142" rx="74" ry="11" fill="#22D3EE" fillOpacity="0.1" stroke="#22D3EE" strokeOpacity="0.4" strokeWidth="1.2" />
-      <ellipse cx="160" cy="142" rx="34" ry="5" fill="#22D3EE" fillOpacity="0.45" />
+      <ellipse cx="160" cy="142" rx="110" ry="16" stroke="#22D3EE" strokeOpacity="0.14" strokeWidth="1" />
+      <ellipse cx="160" cy="142" rx="68" ry="10" fill="#22D3EE" fillOpacity="0.06" stroke="#22D3EE" strokeOpacity="0.25" strokeWidth="1" />
 
       {/* Main Studio Window Card */}
       <rect x="92" y="28" width="136" height="94" rx="12" fill="url(#card-bg)" stroke="#22D3EE" strokeOpacity="0.35" strokeWidth="1.25" />
