@@ -24,9 +24,10 @@
   --border-hover: rgba(56, 217, 232, 0.26);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
-  --text-primary: #ECF6FA;
-  --text-secondary: #98B2C2;
-  --text-muted: #668091;
+  --text-primary: #F1F7FA;
+  --text-secondary: #BAD0DD;
+  --text-muted: #8FAEC0;
+  --text-label: #7CD4E6;
 
   --danger: #EF4444;
   --warning: #F59E0B;
@@ -42,6 +43,9 @@
   --shadow-btn: 0 4px 14px rgba(0, 0, 0, 0.35);
 
   --transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --font-base: clamp(14px, 0.9vw + 10px, 15.5px);
 }
 
@@ -59,13 +63,14 @@
   --surface-3: #E2E9EE;
   --bg-input: #E8EEF2;
 
-  --border: rgba(15, 23, 42, 0.09);
-  --border-hover: rgba(15, 23, 42, 0.18);
+  --border: rgba(15, 23, 42, 0.1);
+  --border-hover: rgba(15, 23, 42, 0.2);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
+  --text-secondary: #334155;
+  --text-muted: #526277;
+  --text-label: #0E7490;
 
   --shadow-panel: 0 12px 32px rgba(15, 23, 42, 0.06), var(--inner-highlight);
   --shadow-btn: 0 2px 8px rgba(15, 23, 42, 0.08);
@@ -85,7 +90,7 @@ html {
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-body);
   background-color: var(--bg);
   background-image: var(--bg-ambient);
   background-attachment: fixed;
@@ -134,8 +139,9 @@ body {
 }
 
 .brand-name {
-  font-size: 1.15rem;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--text-primary);
 }
@@ -198,20 +204,20 @@ body {
 
 .shortcut-hint {
   font-size: 0.72rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   gap: 0.25rem;
 }
 
 .shortcut-hint kbd {
+  font-family: var(--font-mono);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-hover);
   border-radius: 4px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   font-size: 0.68rem;
-  font-family: inherit;
-  color: var(--text-secondary);
+  color: var(--accent-bright);
 }
 
 /* ── Main ── */
@@ -385,23 +391,26 @@ body {
 }
 
 .timer-display {
-  font-size: 1.6rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 1.55rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--live);
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .countdown-display {
+  font-family: var(--font-mono);
   font-size: 2.35rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
 }
 
 .converting-pct {
-  font-size: 1.55rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 600;
   color: var(--accent-bright);
   font-variant-numeric: tabular-nums;
 }
@@ -562,11 +571,12 @@ body {
 }
 
 .setting-label {
-  font-size: 0.7rem;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-label);
 }
 
 .segmented-control {
@@ -615,7 +625,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 0.58rem 0.7rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
@@ -624,7 +634,7 @@ body {
 }
 .source-card:hover {
   border-color: var(--border-hover);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 .source-card.active {
   background: var(--accent-soft);
@@ -715,11 +725,12 @@ body {
 }
 
 .section-title {
-  font-size: 0.74rem;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-label);
   margin-bottom: 0.75rem;
 }
 
@@ -925,8 +936,9 @@ body {
 }
 
 .player-time {
+  font-family: var(--font-mono);
   font-size: 0.74rem;
-  color: #94a3b8;
+  color: #CBD5E1;
   font-variant-numeric: tabular-nums;
   margin-left: 0.2rem;
 }
@@ -1041,8 +1053,9 @@ body {
 }
 
 .preset-dims {
+  font-family: var(--font-mono);
   font-size: 0.68rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1136,8 +1149,9 @@ body {
 }
 
 .placeholder-title {
-  font-size: 1.55rem;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--text-primary);
 }
@@ -1303,14 +1317,14 @@ body {
   gap: 1rem;
   flex-wrap: wrap;
   padding: 0.9rem 2rem;
-  font-size: 0.74rem;
-  color: var(--text-muted);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
   border-top: 1px solid var(--border);
 }
 
 .footer-right {
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--accent-bright);
 }
 
 /* ─────────────────────────────────────────────────────────────
