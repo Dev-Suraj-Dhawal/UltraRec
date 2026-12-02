@@ -1067,8 +1067,63 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <span>UltraRec — 100% in-browser, no uploads, no server. Your recordings stay on your device.</span>
-        <span className="footer-right">Secure · Fast · Local</span>
+        <div className="footer-left">
+          <BrandMark className="footer-brand-mark" />
+          <div className="footer-copy">
+            <span className="footer-title">
+              UltraRec Studio · Built by{' '}
+              <a
+                href="https://surajdhawal.com.np/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-author-link"
+              >
+                Suraj Dhawal
+              </a>
+            </span>
+            <span className="footer-sub">100% in-browser capture · Zero uploads · Recordings stay on your device</span>
+          </div>
+        </div>
+
+        <div className="footer-links" aria-label="Creator and project links">
+          <a
+            href="https://surajdhawal.com.np/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link-chip"
+            title="Suraj Dhawal Portfolio"
+          >
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="7.5" />
+              <path d="M2.8 10h14.4M10 2.5a11 11 0 0 1 0 15M10 2.5a11 11 0 0 0 0 15" />
+            </svg>
+            Portfolio
+          </a>
+          <a
+            href="https://www.linkedin.com/in/surajdhawal/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link-chip"
+            title="Suraj Dhawal on LinkedIn"
+          >
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d="M4.5 3A1.5 1.5 0 1 0 4.5 6 1.5 1.5 0 0 0 4.5 3ZM3.2 7.5h2.6V17H3.2V7.5Zm5 0h2.5v1.3h.04c.35-.66 1.2-1.36 2.46-1.36 2.63 0 3.12 1.73 3.12 3.98V17h-2.6v-4.95c0-1.18-.02-2.7-1.64-2.7-1.65 0-1.9 1.29-1.9 2.61V17H8.2V7.5Z" />
+            </svg>
+            LinkedIn
+          </a>
+          <a
+            href="https://github.com/Dev-Suraj-Dhawal/UltraRec"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link-chip"
+            title="UltraRec Source on GitHub"
+          >
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fillRule="evenodd" clipRule="evenodd" d="M10 2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.36c-2.22.48-2.69-1.07-2.69-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.82 1.23.82.72 1.23 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.14.46.55.38A8 8 0 0 0 10 2Z" />
+            </svg>
+            GitHub
+          </a>
+        </div>
       </footer>
     </div>
   );

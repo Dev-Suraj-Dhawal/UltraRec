@@ -1353,15 +1353,79 @@ body {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 0.9rem 2rem;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
+  padding: 1rem 2rem;
+  background: var(--surface-1);
   border-top: 1px solid var(--border);
 }
 
-.footer-right {
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.footer-brand-mark {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.footer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.footer-title {
+  font-size: 0.78rem;
   font-weight: 600;
+  color: var(--text-primary);
+}
+
+.footer-author-link {
   color: var(--accent-bright);
+  text-decoration: none;
+  transition: opacity var(--transition);
+}
+.footer-author-link:hover {
+  text-decoration: underline;
+}
+
+.footer-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.footer-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  height: 30px;
+  padding: 0 0.7rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px 3px 10px 3px;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--transition), background-color var(--transition), color var(--transition);
+}
+.footer-link-chip:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+.footer-link-chip svg {
+  color: var(--accent-bright);
+  flex-shrink: 0;
 }
 
 /* ─────────────────────────────────────────────────────────────
