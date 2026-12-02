@@ -90,6 +90,7 @@ export default function App() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
+  const liveStageVideoRef = useRef<HTMLVideoElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
 
   const elapsedRef = useRef(0);
@@ -148,6 +149,7 @@ export default function App() {
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
     if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
+    if (liveStageVideoRef.current) liveStageVideoRef.current.srcObject = null;
   }, []);
 
   const stopRecording = useCallback(() => {
@@ -591,6 +593,18 @@ export default function App() {
 
   const isRecordingActive = state === 'recording' || state === 'paused' || state === 'countdown';
 
+  // Attach live MediaStream synchronously as soon as live preview elements mount
+  useEffect(() => {
+    const stream = streamRef.current;
+    if (!isRecordingActive || !stream) return;
+    [liveVideoRef.current, liveStageVideoRef.current].forEach(el => {
+      if (el && el.srcObject !== stream) {
+        el.srcObject = stream;
+        el.play().catch(() => {});
+      }
+    });
+  }, [isRecordingActive, state]);
+
   return (
     <div className="app-shell">
       {/* ── Header ── */}
@@ -815,6 +829,7 @@ export default function App() {
                 <video
                   ref={liveVideoRef}
                   className="live-preview"
+                  autoPlay
                   muted
                   playsInline
                   aria-label="Live recording preview"
@@ -836,9 +851,31 @@ export default function App() {
             </div>
           </section>
 
-          {/* ── Right panel: Preview, Quick Tools & History ── */}
+          {/* ── Right panel: Live Monitor, Preview, Quick Tools & History ── */}
           <section className="panel panel-preview" aria-label="Preview and recordings">
-            {activeRecording ? (
+            {isRecordingActive ? (
+              <div className="preview-section">
+                <div className="preview-header">
+                  <h2 className="section-title">
+                    {state === 'countdown' ? `Standby — Starting in ${countdown}s` : state === 'paused' ? 'Live Monitor — Paused' : 'Live Studio Monitor'}
+                  </h2>
+                  <span className="live-stage-pill">
+                    <span className="dot-live" aria-hidden="true" />
+                    {state === 'countdown' ? 'PREVIEW' : formatDuration(elapsed)}
+                  </span>
+                </div>
+                <div className="live-stage-frame">
+                  <video
+                    ref={liveStageVideoRef}
+                    className="live-stage-video"
+                    autoPlay
+                    muted
+                    playsInline
+                    aria-label="Live recording stage monitor"
+                  />
+                </div>
+              </div>
+            ) : activeRecording ? (
               <div className="preview-section">
                 <div className="preview-header">
                   <h2 className="section-title">Preview — {activeRecording.name}</h2>

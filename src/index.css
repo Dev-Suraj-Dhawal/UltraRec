@@ -715,6 +715,36 @@ body {
   border-radius: 4px;
 }
 
+.live-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--live);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  padding: 3px 10px;
+  border-radius: 8px 3px 8px 3px;
+}
+
+.live-stage-frame {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-hover);
+  background: #080706;
+}
+
+.live-stage-video {
+  width: 100%;
+  max-height: 460px;
+  display: block;
+  object-fit: contain;
+  background: #080706;
+}
+
 /* ── Engine Status Footer inside Console ── */
 .engine-status-bar {
   display: flex;
