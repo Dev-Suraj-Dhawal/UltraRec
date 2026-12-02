@@ -601,20 +601,52 @@ export default function App() {
           <span className="brand-badge">STUDIO</span>
         </div>
 
-        <nav className="header-actions">
-          <span className="trust-pill">
-            100% Local · 60fps
-          </span>
-          <span className="shortcut-hint" title="Keyboard shortcuts: Alt+R to Start/Stop, Alt+P to Pause/Resume">
-            <kbd>Alt</kbd>+<kbd>R</kbd> Record · <kbd>Alt</kbd>+<kbd>P</kbd> Pause
-          </span>
+        <nav className="header-actions" aria-label="Studio status and shortcuts">
+          <div className="trust-pill" title="All recording and processing runs locally in your browser">
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 2.5 4 5v4.5c0 4 2.6 7.4 6 8.5 3.4-1.1 6-4.5 6-8.5V5l-6-2.5Z" />
+              <path d="m7.5 10 1.8 1.8 3.2-3.6" />
+            </svg>
+            <span>Local</span>
+            <span className="pill-sep" aria-hidden="true" />
+            <span className="pill-fps">60fps</span>
+          </div>
+
+          <div className="shortcut-cluster" role="group" aria-label="Quick capture shortcuts">
+            <button
+              type="button"
+              className="shortcut-chip"
+              onClick={() => {
+                if (state === 'idle' || state === 'done') startRecording();
+                else if (isRecordingActive) stopRecording();
+              }}
+              disabled={state === 'converting'}
+              title="Start or Stop recording (Alt + R)"
+            >
+              <kbd>Alt</kbd>
+              <kbd>R</kbd>
+              <span>{isRecordingActive ? 'Stop' : 'Record'}</span>
+            </button>
+            <button
+              type="button"
+              className="shortcut-chip"
+              onClick={pauseResume}
+              disabled={state !== 'recording' && state !== 'paused'}
+              title="Pause or Resume recording (Alt + P)"
+            >
+              <kbd>Alt</kbd>
+              <kbd>P</kbd>
+              <span>{state === 'paused' ? 'Resume' : 'Pause'}</span>
+            </button>
+          </div>
+
           <button
             className="btn-icon"
             onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
             aria-label="Toggle theme"
             title="Toggle theme"
           >
-            {theme === 'dark' ? <IconSun width={18} height={18} /> : <IconMoon width={18} height={18} />}
+            {theme === 'dark' ? <IconSun width={16} height={16} /> : <IconMoon width={16} height={16} />}
           </button>
         </nav>
       </header>
