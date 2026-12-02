@@ -1149,10 +1149,16 @@ body {
   transition: width 0.2s ease;
 }
 
+.resize-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .resize-progress-text {
   font-size: 0.78rem;
   color: var(--text-secondary);
-  text-align: center;
 }
 
 /* ── Trim Bar ── */

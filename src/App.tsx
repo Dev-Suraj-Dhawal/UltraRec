@@ -21,6 +21,7 @@ import {
   IconTrim,
   StudioStageIllustration,
 } from './components/Icons';
+import { fastResizeVideo } from './utils/fastResize';
 import {
   BITRATE_MAP,
   CRF_MAP,
@@ -92,6 +93,7 @@ export default function App() {
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const liveStageVideoRef = useRef<HTMLVideoElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const resizeAbortRef = useRef<AbortController | null>(null);
 
   const elapsedRef = useRef(0);
   const formatRef = useRef<ExportFormat>(format);
@@ -508,65 +510,19 @@ export default function App() {
 
   const handleResize = async (preset: DevicePreset) => {
     if (!activeRecording || resizing) return;
+    const controller = new AbortController();
+    resizeAbortRef.current = controller;
     setResizing(true);
     setResizeProgress(0);
     setError(null);
     try {
-      if (!ffmpeg.loaded) await ffmpeg.load();
-      const onProgress = ({ progress }: { progress: number }) => {
-        setResizeProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
-      };
-      ffmpeg.on('progress', onProgress);
-
-      const ext = activeRecording.format;
-      const inFile = `resize_in.${ext}`;
-      const outFile = `resize_out.mp4`;
-
-      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
-
-      const { width: w, height: h } = preset;
-
-      let filterArgs: string[];
-      if (fitMode === 'blur') {
-        const filterComplex =
-          `[0:v]split=2[bg][fg];` +
-          `[bg]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},gblur=sigma=24,setsar=1[bg_blur];` +
-          `[fg]scale=${w}:${h}:force_original_aspect_ratio=decrease,setsar=1[fg_scaled];` +
-          `[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,setsar=1[v]`;
-        filterArgs = ['-filter_complex', filterComplex, '-map', '[v]', '-map', '0:a?'];
-      } else if (fitMode === 'cover') {
-        filterArgs = [
-          '-vf',
-          `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`,
-        ];
-      } else {
-        filterArgs = [
-          '-vf',
-          `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:#0d0f14,setsar=1`,
-        ];
-      }
-
-      await ffmpeg.exec([
-        '-i', inFile,
-        ...filterArgs,
-        '-c:v', 'libx264',
-        '-preset', 'ultrafast',
-        '-tune', 'zerolatency',
-        '-crf', '22',
-        '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac',
-        '-movflags', '+faststart',
-        outFile,
-      ]);
-
-      const outData = await ffmpeg.readFile(outFile);
-      ffmpeg.off('progress', onProgress);
-
-      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
-      const resizedBlob = new Blob([bytes], { type: 'video/mp4' });
-
-      await ffmpeg.deleteFile(inFile).catch(() => {});
-      await ffmpeg.deleteFile(outFile).catch(() => {});
+      const { blob: resizedBlob, format: outFormat } = await fastResizeVideo({
+        blob: activeRecording.blob,
+        preset,
+        fitMode,
+        onProgress: setResizeProgress,
+        signal: controller.signal,
+      });
 
       const url = URL.createObjectURL(resizedBlob);
       const id = generateId();
@@ -578,14 +534,17 @@ export default function App() {
         duration: activeRecording.duration,
         size: resizedBlob.size,
         timestamp: Date.now(),
-        format: 'mp4',
+        format: outFormat,
       };
       setRecordings(prev => [rec, ...prev]);
       setActiveRecId(id);
       setResizeOpen(false);
-    } catch {
-      setError('Screen size conversion failed for this clip.');
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setError('Screen size conversion failed for this clip.');
+      }
     } finally {
+      resizeAbortRef.current = null;
       setResizing(false);
       setResizeProgress(0);
     }
@@ -958,7 +917,16 @@ export default function App() {
                         <div className="resize-progress-bar">
                           <div className="resize-progress-fill" style={{ width: `${resizeProgress}%` }} />
                         </div>
-                        <span className="resize-progress-text">Converting screen size… {resizeProgress}%</span>
+                        <div className="resize-progress-row">
+                          <span className="resize-progress-text">Hardware-accelerated GPU resize… {resizeProgress}%</span>
+                          <button
+                            type="button"
+                            className="btn-tool"
+                            onClick={() => resizeAbortRef.current?.abort()}
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="preset-grid">
