@@ -611,7 +611,6 @@ export default function App() {
 
         <nav className="header-actions">
           <span className="trust-pill">
-            <span className="trust-dot" aria-hidden="true" />
             100% Local · 60fps
           </span>
           <span className="shortcut-hint" title="Keyboard shortcuts: Alt+R to Start/Stop, Alt+P to Pause/Resume">
@@ -665,12 +664,12 @@ export default function App() {
               </div>
 
               <p className="status-label">
-                {state === 'idle' && <><span className="dot-ready" aria-hidden="true" /> Ready to capture</>}
+                {state === 'idle' && 'Ready to capture'}
                 {state === 'countdown' && `Starting in ${countdown}…`}
                 {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Live Recording</>}
                 {state === 'paused' && 'Recording Paused'}
                 {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
-                {state === 'done' && <><span className="dot-ready" aria-hidden="true" /> Clip Ready</>}
+                {state === 'done' && 'Clip Ready'}
               </p>
             </div>
 
