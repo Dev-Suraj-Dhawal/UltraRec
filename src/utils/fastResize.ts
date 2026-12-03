@@ -1,21 +1,23 @@
-import { detectRecorderConfig, type DevicePreset, type FitMode } from './recorder';
+import { detectRecorderConfig, type DevicePreset, type FitMode, type FrameStyle } from './recorder';
 
 export interface FastResizeOptions {
   blob: Blob;
   preset: DevicePreset;
   fitMode: FitMode;
+  frameStyle?: FrameStyle;
   onProgress?: (pct: number) => void;
   signal?: AbortSignal;
 }
 
 /**
  * GPU-accelerated video resizer using offscreen <canvas> + hardware MediaRecorder.
- * Replaces slow single-threaded FFmpeg.wasm software libx264/gblur transcoding.
+ * Supports Studio Frame (rounded corners + padded backdrop) and Blur/Crop/Pad modes.
  */
 export async function fastResizeVideo({
   blob,
   preset,
   fitMode,
+  frameStyle = 'none',
   onProgress,
   signal,
 }: FastResizeOptions): Promise<{ blob: Blob; format: 'mp4' | 'webm' }> {
@@ -57,7 +59,8 @@ export async function fastResizeVideo({
     if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
     // Precompute contain & cover rectangles
-    const containScale = Math.min(dstW / srcW, dstH / srcH);
+    const padRatio = frameStyle === 'studio' ? 0.86 : 1;
+    const containScale = Math.min((dstW * padRatio) / srcW, (dstH * padRatio) / srcH);
     const containW = Math.round(srcW * containScale);
     const containH = Math.round(srcH * containScale);
     const containX = Math.round((dstW - containW) / 2);
@@ -69,20 +72,46 @@ export async function fastResizeVideo({
     const coverX = Math.round((dstW - coverW) / 2);
     const coverY = Math.round((dstH - coverH) / 2);
 
+    const drawRoundedVideo = (x: number, y: number, w: number, h: number, radius: number) => {
+      if (radius <= 0) {
+        ctx.drawImage(video, x, y, w, h);
+        return;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius);
+      ctx.clip();
+      ctx.drawImage(video, x, y, w, h);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius);
+      ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) * 0.004));
+      ctx.strokeStyle = 'rgba(255, 122, 61, 0.45)';
+      ctx.stroke();
+      ctx.restore();
+    };
+
     const drawFrame = () => {
+      const cornerRadius = frameStyle === 'studio' ? Math.round(Math.min(containW, containH) * 0.035) : 0;
+
       if (fitMode === 'blur') {
         // GPU-accelerated blurred background + crisp centered foreground
         ctx.save();
-        ctx.filter = 'blur(26px) brightness(0.68)';
+        ctx.filter = 'blur(26px) brightness(0.65)';
         ctx.drawImage(video, coverX - 24, coverY - 24, coverW + 48, coverH + 48);
         ctx.restore();
-        ctx.drawImage(video, containX, containY, containW, containH);
-      } else if (fitMode === 'cover') {
+        drawRoundedVideo(containX, containY, containW, containH, cornerRadius);
+      } else if (fitMode === 'cover' && frameStyle === 'none') {
         ctx.drawImage(video, coverX, coverY, coverW, coverH);
       } else {
-        ctx.fillStyle = '#0C0B0A';
+        const bgGrad = ctx.createLinearGradient(0, 0, dstW, dstH);
+        bgGrad.addColorStop(0, '#141210');
+        bgGrad.addColorStop(1, '#241B15');
+        ctx.fillStyle = frameStyle === 'studio' ? bgGrad : '#0C0B0A';
         ctx.fillRect(0, 0, dstW, dstH);
-        ctx.drawImage(video, containX, containY, containW, containH);
+        drawRoundedVideo(containX, containY, containW, containH, cornerRadius);
       }
     };
 

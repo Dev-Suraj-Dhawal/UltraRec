@@ -35,6 +35,7 @@ import {
   type DevicePreset,
   type ExportFormat,
   type FitMode,
+  type FrameStyle,
   type Quality,
   type RecorderMode,
   type Recording,
@@ -75,11 +76,17 @@ export default function App() {
   const [videoDuration, setVideoDuration] = useState(0);
   const [trimming, setTrimming] = useState(false);
 
-  // Screen Size / Device Converter state
+  // Screen Size / Device Converter & Studio Frame state
   const [resizeOpen, setResizeOpen] = useState(false);
   const [fitMode, setFitMode] = useState<FitMode>('blur');
+  const [frameStyle, setFrameStyle] = useState<FrameStyle>('studio');
   const [resizing, setResizing] = useState(false);
   const [resizeProgress, setResizeProgress] = useState(0);
+  const [exportingGif, setExportingGif] = useState(false);
+
+  // Live Mic Mute & VU Level Meter state
+  const [micMuted, setMicMuted] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
 
   // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -94,6 +101,8 @@ export default function App() {
   const liveStageVideoRef = useRef<HTMLVideoElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const resizeAbortRef = useRef<AbortController | null>(null);
+  const micTrackRef = useRef<MediaStreamTrack | null>(null);
+  const vuRafRef = useRef<number | null>(null);
 
   const elapsedRef = useRef(0);
   const formatRef = useRef<ExportFormat>(format);
@@ -145,6 +154,13 @@ export default function App() {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
+    if (vuRafRef.current) {
+      cancelAnimationFrame(vuRafRef.current);
+      vuRafRef.current = null;
+    }
+    micTrackRef.current = null;
+    setMicMuted(false);
+    setAudioLevel(0);
     streamRef.current?.getTracks().forEach(t => t.stop());
     rawStreamsRef.current.forEach(s => s.getTracks().forEach(t => t.stop()));
     rawStreamsRef.current = [];
@@ -275,11 +291,16 @@ export default function App() {
           const micStream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true },
           });
+          micTrackRef.current = micStream.getAudioTracks()[0] ?? null;
+          setMicMuted(false);
           rawStreamsRef.current.push(micStream);
           audioStreams.push(micStream);
         } catch {
+          micTrackRef.current = null;
           // Mic permission denied — continue without mic
         }
+      } else {
+        micTrackRef.current = null;
       }
 
       // Video track: direct 60fps or Canvas PiP compositor
@@ -353,6 +374,29 @@ export default function App() {
         tracks.push(...dest.stream.getAudioTracks());
       }
 
+      // Start real-time WebAudio VU meter when any audio source is active
+      if (audioStreams.length > 0) {
+        try {
+          const vuCtx = audioCtxRef.current ?? new AudioContext();
+          if (!audioCtxRef.current) audioCtxRef.current = vuCtx;
+          const analyser = vuCtx.createAnalyser();
+          analyser.fftSize = 256;
+          audioStreams.forEach(s => vuCtx.createMediaStreamSource(s).connect(analyser));
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+          const tickVu = () => {
+            analyser.getByteFrequencyData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) sum += buf[i];
+            const avg = sum / buf.length;
+            setAudioLevel(Math.min(100, Math.round((avg / 110) * 100)));
+            vuRafRef.current = requestAnimationFrame(tickVu);
+          };
+          vuRafRef.current = requestAnimationFrame(tickVu);
+        } catch {
+          // Ignore VU meter errors if audio context is restricted
+        }
+      }
+
       const mixedStream = new MediaStream(tracks);
       streamRef.current = mixedStream;
 
@@ -418,7 +462,14 @@ export default function App() {
     }
   }, [state]);
 
-  // Global keyboard shortcuts (Alt+R: Start/Stop, Alt+P: Pause/Resume)
+  const toggleMicMute = useCallback(() => {
+    const track = micTrackRef.current;
+    if (!track) return;
+    track.enabled = !track.enabled;
+    setMicMuted(!track.enabled);
+  }, []);
+
+  // Global keyboard shortcuts (Alt+R: Start/Stop, Alt+P: Pause/Resume, Alt+M: Mute/Unmute Mic)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -429,11 +480,14 @@ export default function App() {
       } else if (e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         if (state === 'recording' || state === 'paused') pauseResume();
+      } else if (e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        if (state === 'recording' || state === 'paused') toggleMicMute();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state, startRecording, stopRecording, pauseResume]);
+  }, [state, startRecording, stopRecording, pauseResume, toggleMicMute]);
 
   const downloadRecording = (rec: Recording) => {
     const a = document.createElement('a');
@@ -520,6 +574,7 @@ export default function App() {
         blob: activeRecording.blob,
         preset,
         fitMode,
+        frameStyle,
         onProgress: setResizeProgress,
         signal: controller.signal,
       });
@@ -547,6 +602,43 @@ export default function App() {
       resizeAbortRef.current = null;
       setResizing(false);
       setResizeProgress(0);
+    }
+  };
+
+  const handleExportGif = async () => {
+    if (!activeRecording || exportingGif) return;
+    setExportingGif(true);
+    setError(null);
+    try {
+      if (!ffmpeg.loaded) await ffmpeg.load();
+      const ext = activeRecording.format;
+      const inFile = `gif_in.${ext}`;
+      const outFile = 'output.gif';
+
+      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
+      await ffmpeg.exec([
+        '-i', inFile,
+        '-vf', 'fps=12,scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer',
+        outFile,
+      ]);
+
+      const outData = await ffmpeg.readFile(outFile);
+      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
+      const gifBlob = new Blob([bytes], { type: 'image/gif' });
+
+      await ffmpeg.deleteFile(inFile).catch(() => {});
+      await ffmpeg.deleteFile(outFile).catch(() => {});
+
+      const gifUrl = URL.createObjectURL(gifBlob);
+      const a = document.createElement('a');
+      a.href = gifUrl;
+      a.download = `${sanitizeFilename(activeRecording.name)}.gif`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(gifUrl), 5000);
+    } catch {
+      setError('GIF export failed for this clip.');
+    } finally {
+      setExportingGif(false);
     }
   };
 
@@ -690,12 +782,35 @@ export default function App() {
                   <button className="btn btn-warning" onClick={pauseResume}>
                     {state === 'paused' ? <><IconPlay width={16} height={16} /> Resume</> : <><IconPause width={16} height={16} /> Pause</>}
                   </button>
+                  {micTrackRef.current && (
+                    <button
+                      type="button"
+                      className={`btn ${micMuted ? 'btn-muted-active' : 'btn-secondary'}`}
+                      onClick={toggleMicMute}
+                      title="Mute or Unmute Microphone (Alt + M)"
+                    >
+                      <IconMic width={16} height={16} />
+                      {micMuted ? 'Muted' : 'Mic On'}
+                    </button>
+                  )}
                   <button className="btn btn-danger" onClick={stopRecording}>
                     <IconStop width={16} height={16} /> Stop
                   </button>
                 </>
               )}
             </div>
+
+            {isRecordingActive && (micEnabled || systemAudio) && (
+              <div className="vu-meter-wrap" aria-label="Live audio input level">
+                <span className="vu-label">{micMuted ? 'MIC MUTED' : 'AUDIO LEVEL'}</span>
+                <div className="vu-track">
+                  <div
+                    className="vu-fill"
+                    style={{ width: `${micMuted && !systemAudio ? 0 : audioLevel}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             {!isRecordingActive && state !== 'converting' && (
               <div className="settings-grid">
@@ -856,9 +971,17 @@ export default function App() {
                     <button
                       className={`btn-tool ${resizeOpen ? 'btn-tool-active' : ''}`}
                       onClick={() => { setResizeOpen(o => !o); setTrimOpen(false); }}
-                      title="Convert screen size for Mobile, Desktop, or Social"
+                      title="Convert screen size & Studio Frame for Mobile, Desktop, or Social"
                     >
                       <IconResize width={15} height={15} /> Resize
+                    </button>
+                    <button
+                      className="btn-tool"
+                      onClick={handleExportGif}
+                      disabled={exportingGif}
+                      title="Export as animated GIF for GitHub, Slack & Notion"
+                    >
+                      {exportingGif ? 'Exporting GIF…' : 'GIF'}
                     </button>
                     <button
                       className="btn-tool btn-tool-primary"
@@ -883,8 +1006,17 @@ export default function App() {
                 {resizeOpen && (
                   <div className="resize-panel">
                     <div className="resize-header">
-                      <span className="resize-title">📐 Screen Size Converter</span>
-                      <div className="fit-toggle" role="group" aria-label="Fit mode">
+                      <span className="resize-title">Studio Frame &amp; Size Converter</span>
+                      <div className="resize-toggles">
+                        <button
+                          type="button"
+                          className={`fit-btn ${frameStyle === 'studio' ? 'active' : ''}`}
+                          onClick={() => setFrameStyle(s => s === 'studio' ? 'none' : 'studio')}
+                          title="Add rounded Screen Studio frame & padding"
+                        >
+                          {frameStyle === 'studio' ? '✓ Studio Frame' : '+ Studio Frame'}
+                        </button>
+                        <div className="fit-toggle" role="group" aria-label="Fit mode">
                         <button
                           type="button"
                           className={`fit-btn ${fitMode === 'blur' ? 'active' : ''}`}
@@ -909,6 +1041,7 @@ export default function App() {
                         >
                           Dark Pad
                         </button>
+                        </div>
                       </div>
                     </div>
 
