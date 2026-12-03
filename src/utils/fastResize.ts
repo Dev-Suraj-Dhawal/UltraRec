@@ -73,76 +73,30 @@ export function renderCompositeFrame(
     }
     ctx.drawImage(source, x, y, w, h);
     ctx.restore();
-
-    if (radius > 0) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, radius);
-      ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) * 0.004));
-      ctx.strokeStyle = 'rgba(255, 122, 61, 0.45)';
-      ctx.stroke();
-      ctx.restore();
-    }
   };
 
-  const cornerRadius = frameStyle === 'studio' ? Math.round(Math.min(containW, containH) * 0.032) : 0;
+  const cornerRadius = frameStyle === 'studio' ? Math.round(Math.min(containW, containH) * 0.025) : 0;
 
   if (fitMode === 'blur') {
-    // CapCut-style blurred ambient backdrop + crisp uncropped foreground with elevation
-    const bgScale = coverBaseScale * 1.12;
+    // Clean blurred ambient backdrop + full uncropped video
+    const bgScale = coverBaseScale * 1.1;
     const bgW = Math.round(srcW * bgScale);
     const bgH = Math.round(srcH * bgScale);
     const bgX = Math.round((dstW - bgW) / 2);
     const bgY = Math.round((dstH - bgH) / 2);
 
     ctx.save();
-    ctx.filter = 'blur(28px) brightness(0.58) saturate(1.15)';
+    ctx.filter = 'blur(26px) brightness(0.62)';
     ctx.drawImage(source, bgX - 24, bgY - 24, bgW + 48, bgH + 48);
     ctx.restore();
 
-    // Subtle dark scrim for text readability
-    ctx.fillStyle = 'rgba(12, 11, 10, 0.22)';
-    ctx.fillRect(0, 0, dstW, dstH);
-
     drawRoundedForeground(containX, containY, containW, containH, cornerRadius, true);
   } else if (fitMode === 'cover') {
-    if (frameStyle === 'studio') {
-      const bgGrad = ctx.createLinearGradient(0, 0, dstW, dstH);
-      bgGrad.addColorStop(0, '#141210');
-      bgGrad.addColorStop(1, '#241B15');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, dstW, dstH);
-
-      const insetW = Math.round(dstW * 0.9);
-      const insetH = Math.round(dstH * 0.9);
-      const insetX = Math.round((dstW - insetW) / 2);
-      const insetY = Math.round((dstH - insetH) / 2);
-      const insetRadius = Math.round(Math.min(insetW, insetH) * 0.032);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(insetX, insetY, insetW, insetH, insetRadius);
-      ctx.clip();
-      ctx.drawImage(source, coverX, coverY, coverW, coverH);
-      ctx.restore();
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(insetX, insetY, insetW, insetH, insetRadius);
-      ctx.lineWidth = Math.max(2, Math.round(Math.min(insetW, insetH) * 0.004));
-      ctx.strokeStyle = 'rgba(255, 122, 61, 0.45)';
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      ctx.drawImage(source, coverX, coverY, coverW, coverH);
-    }
+    ctx.drawImage(source, coverX, coverY, coverW, coverH);
   } else {
-    const bgGrad = ctx.createLinearGradient(0, 0, dstW, dstH);
-    bgGrad.addColorStop(0, '#141210');
-    bgGrad.addColorStop(1, '#241B15');
-    ctx.fillStyle = frameStyle === 'studio' ? bgGrad : '#0C0B0A';
+    ctx.fillStyle = '#0C0B0A';
     ctx.fillRect(0, 0, dstW, dstH);
-    drawRoundedForeground(containX, containY, containW, containH, cornerRadius, frameStyle === 'studio');
+    drawRoundedForeground(containX, containY, containW, containH, cornerRadius, false);
   }
 }
 
@@ -169,17 +123,9 @@ export async function fastResizeVideo({
 
   let audioCtx: AudioContext | null = null;
   let animId = 0;
-  let rvfcId = 0;
-
-  type VideoWithRVFC = HTMLVideoElement & {
-    requestVideoFrameCallback?: (cb: () => void) => number;
-    cancelVideoFrameCallback?: (id: number) => void;
-  };
-  const rvfcVideo = video as VideoWithRVFC;
 
   const cleanup = () => {
     if (animId) cancelAnimationFrame(animId);
-    if (rvfcId && rvfcVideo.cancelVideoFrameCallback) rvfcVideo.cancelVideoFrameCallback(rvfcId);
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -189,7 +135,7 @@ export async function fastResizeVideo({
 
   try {
     await new Promise<void>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve();
+      video.oncanplay = () => resolve();
       video.onerror = () => reject(new Error('Failed to load source video for resizing.'));
     });
 
@@ -273,19 +219,11 @@ export async function fastResizeVideo({
 
     const scheduleNextFrame = () => {
       if (signal?.aborted || video.ended) return;
-      if (rvfcVideo.requestVideoFrameCallback) {
-        rvfcId = rvfcVideo.requestVideoFrameCallback(() => {
-          drawCurrent();
-          updateProgress();
-          scheduleNextFrame();
-        });
-      } else {
-        animId = requestAnimationFrame(() => {
-          drawCurrent();
-          updateProgress();
-          scheduleNextFrame();
-        });
-      }
+      animId = requestAnimationFrame(() => {
+        drawCurrent();
+        updateProgress();
+        scheduleNextFrame();
+      });
     };
 
     video.onended = () => {

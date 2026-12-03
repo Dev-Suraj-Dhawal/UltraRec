@@ -78,7 +78,8 @@ export function detectRecorderConfig(format: ExportFormat): { mode: RecorderMode
 
   if (format === 'mp4') {
     const nativeMp4 = [
-      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+      'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
       'video/mp4;codecs=avc1,mp4a.40.2',
       'video/mp4;codecs=h264,aac',
       'video/mp4',

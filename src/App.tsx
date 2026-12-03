@@ -79,8 +79,8 @@ export default function App() {
   // Screen Size / Device Converter & Studio Frame state
   const [resizeOpen, setResizeOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('mobile-9-16');
-  const [fitMode, setFitMode] = useState<FitMode>('blur');
-  const [frameStyle, setFrameStyle] = useState<FrameStyle>('studio');
+  const [fitMode, setFitMode] = useState<FitMode>('cover');
+  const frameStyle: FrameStyle = 'none';
   const [panX, setPanX] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [resizing, setResizing] = useState(false);
@@ -1037,16 +1037,8 @@ export default function App() {
                 {resizeOpen && (
                   <div className="resize-panel">
                     <div className="resize-header">
-                      <span className="resize-title">Studio Frame &amp; Size Converter</span>
+                      <span className="resize-title">Screen Size Converter</span>
                       <div className="resize-toggles">
-                        <button
-                          type="button"
-                          className={`fit-btn ${frameStyle === 'studio' ? 'active' : ''}`}
-                          onClick={() => setFrameStyle(s => s === 'studio' ? 'none' : 'studio')}
-                          title="Add rounded Screen Studio frame & padding"
-                        >
-                          {frameStyle === 'studio' ? '✓ Studio Frame' : '+ Studio Frame'}
-                        </button>
                         <div className="fit-toggle" role="group" aria-label="Fit mode">
                         <button
                           type="button"
