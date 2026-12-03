@@ -1141,10 +1141,81 @@ body {
   text-align: left;
   transition: border-color var(--transition), transform var(--transition), background var(--transition);
 }
-.preset-card:hover {
+.preset-card:hover,
+.preset-card.preset-card-selected {
   border-color: var(--accent-bright);
-  transform: translateY(-1px);
   background: var(--accent-soft);
+}
+
+.preset-card:hover {
+  transform: translateY(-1px);
+}
+
+/* ── CapCut-Style Resize Workbench ── */
+.resize-workbench {
+  display: grid;
+  grid-template-columns: 185px 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.resize-preview-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 14px 4px 14px 4px;
+}
+
+.resize-live-canvas {
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hover);
+  background: #0C0B0A;
+  display: block;
+}
+
+.resize-preview-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.resize-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.framing-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.framing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.framing-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-label);
 }
 
 .preset-card-top {
@@ -1579,6 +1650,10 @@ body {
 
   .preset-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .resize-workbench {
+    grid-template-columns: 1fr;
   }
 
   .player-volume-slider {

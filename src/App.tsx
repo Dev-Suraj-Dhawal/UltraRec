@@ -21,7 +21,7 @@ import {
   IconTrim,
   StudioStageIllustration,
 } from './components/Icons';
-import { fastResizeVideo } from './utils/fastResize';
+import { fastResizeVideo, renderCompositeFrame } from './utils/fastResize';
 import {
   BITRATE_MAP,
   CRF_MAP,
@@ -78,8 +78,11 @@ export default function App() {
 
   // Screen Size / Device Converter & Studio Frame state
   const [resizeOpen, setResizeOpen] = useState(false);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('mobile-9-16');
   const [fitMode, setFitMode] = useState<FitMode>('blur');
   const [frameStyle, setFrameStyle] = useState<FrameStyle>('studio');
+  const [panX, setPanX] = useState(0);
+  const [zoom, setZoom] = useState(1);
   const [resizing, setResizing] = useState(false);
   const [resizeProgress, setResizeProgress] = useState(0);
   const [exportingGif, setExportingGif] = useState(false);
@@ -100,6 +103,7 @@ export default function App() {
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const liveStageVideoRef = useRef<HTMLVideoElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const resizePreviewCanvasRef = useRef<HTMLCanvasElement>(null);
   const resizeAbortRef = useRef<AbortController | null>(null);
   const micTrackRef = useRef<MediaStreamTrack | null>(null);
   const vuRafRef = useRef<number | null>(null);
@@ -111,6 +115,7 @@ export default function App() {
 
   const detectedConfig = detectRecorderConfig(format);
   const activeRecording = recordings.find(r => r.id === activeRecId) ?? null;
+  const selectedPreset = DEVICE_PRESETS.find(p => p.id === selectedPresetId) ?? DEVICE_PRESETS[2];
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
@@ -575,6 +580,8 @@ export default function App() {
         preset,
         fitMode,
         frameStyle,
+        panX,
+        zoom,
         onProgress: setResizeProgress,
         signal: controller.signal,
       });
@@ -643,6 +650,30 @@ export default function App() {
   };
 
   const isRecordingActive = state === 'recording' || state === 'paused' || state === 'countdown';
+
+  // Render pixel-accurate live preview in Resize Panel whenever framing options change
+  useEffect(() => {
+    if (!resizeOpen || resizing) return;
+    const video = previewVideoRef.current;
+    const canvas = resizePreviewCanvasRef.current;
+    if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
+
+    const maxEdge = 280;
+    const scale = Math.min(maxEdge / selectedPreset.width, maxEdge / selectedPreset.height);
+    canvas.width = Math.max(2, Math.round(selectedPreset.width * scale));
+    canvas.height = Math.max(2, Math.round(selectedPreset.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    renderCompositeFrame(ctx, video, video.videoWidth, video.videoHeight, {
+      dstW: canvas.width,
+      dstH: canvas.height,
+      fitMode,
+      frameStyle,
+      panX,
+      zoom,
+    });
+  }, [resizeOpen, resizing, selectedPreset, fitMode, frameStyle, panX, zoom, activeRecId, videoDuration]);
 
   // Attach live MediaStream synchronously as soon as live preview elements mount
   useEffect(() => {
@@ -1062,26 +1093,72 @@ export default function App() {
                         </div>
                       </div>
                     ) : (
-                      <div className="preset-grid">
-                        {DEVICE_PRESETS.map(preset => (
+                      <div className="resize-workbench">
+                        <div className="resize-preview-col">
+                          <canvas
+                            ref={resizePreviewCanvasRef}
+                            className="resize-live-canvas"
+                            aria-label={`Live preview for ${selectedPreset.label}`}
+                          />
+                          <span className="resize-preview-badge">
+                            {selectedPreset.ratio} · {selectedPreset.width}×{selectedPreset.height}
+                          </span>
                           <button
-                            key={preset.id}
                             type="button"
-                            className="preset-card"
-                            onClick={() => handleResize(preset)}
+                            className="btn btn-primary btn-sm"
+                            style={{ width: '100%' }}
+                            onClick={() => handleResize(selectedPreset)}
                           >
-                            <div className="preset-card-top">
-                              <span
-                                className="preset-frame-preview"
-                                style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
-                                aria-hidden="true"
-                              />
-                              <span className="preset-ratio-pill">{preset.ratio}</span>
-                            </div>
-                            <span className="preset-label">{preset.label}</span>
-                            <span className="preset-dims">{preset.width} × {preset.height}</span>
+                            Export {selectedPreset.ratio} Video
                           </button>
-                        ))}
+                        </div>
+
+                        <div className="resize-controls-col">
+                          {fitMode === 'cover' && (
+                            <div className="framing-controls">
+                              <div className="framing-row">
+                                <span className="framing-label">Focus Area</span>
+                                <div className="fit-toggle">
+                                  <button type="button" className={`fit-btn ${panX <= -0.5 ? 'active' : ''}`} onClick={() => setPanX(-1)}>Left</button>
+                                  <button type="button" className={`fit-btn ${Math.abs(panX) < 0.2 ? 'active' : ''}`} onClick={() => setPanX(0)}>Center</button>
+                                  <button type="button" className={`fit-btn ${panX >= 0.5 ? 'active' : ''}`} onClick={() => setPanX(1)}>Right</button>
+                                </div>
+                              </div>
+                              <div className="trim-sliders">
+                                <label className="trim-field">
+                                  <span>Pan X: {Math.round(panX * 100)}%</span>
+                                  <input type="range" min={-1} max={1} step={0.05} value={panX} onChange={e => setPanX(Number(e.target.value))} />
+                                </label>
+                                <label className="trim-field">
+                                  <span>Zoom: {zoom.toFixed(1)}x</span>
+                                  <input type="range" min={1} max={2} step={0.1} value={zoom} onChange={e => setZoom(Number(e.target.value))} />
+                                </label>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="preset-grid">
+                            {DEVICE_PRESETS.map(preset => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                className={`preset-card ${selectedPreset.id === preset.id ? 'preset-card-selected' : ''}`}
+                                onClick={() => setSelectedPresetId(preset.id)}
+                              >
+                                <div className="preset-card-top">
+                                  <span
+                                    className="preset-frame-preview"
+                                    style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="preset-ratio-pill">{preset.ratio}</span>
+                                </div>
+                                <span className="preset-label">{preset.label}</span>
+                                <span className="preset-dims">{preset.width} × {preset.height}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>
