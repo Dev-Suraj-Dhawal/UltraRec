@@ -79,7 +79,7 @@ export default function App() {
   // Screen Size / Device Converter & Studio Frame state
   const [resizeOpen, setResizeOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('mobile-9-16');
-  const [fitMode, setFitMode] = useState<FitMode>('cover');
+  const [fitMode, setFitMode] = useState<FitMode>('blur');
   const frameStyle: FrameStyle = 'none';
   const [panX, setPanX] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -1044,15 +1044,15 @@ export default function App() {
                           type="button"
                           className={`fit-btn ${fitMode === 'blur' ? 'active' : ''}`}
                           onClick={() => setFitMode('blur')}
-                          title="Blurred background with full uncropped video centered (Reels/Shorts style)"
+                          title="Preserves 100% of your scene with dynamic ambient backdrop (no cropping)"
                         >
-                          Blur BG
+                          Smart Fit
                         </button>
                         <button
                           type="button"
                           className={`fit-btn ${fitMode === 'cover' ? 'active' : ''}`}
                           onClick={() => setFitMode('cover')}
-                          title="Fill entire frame edge-to-edge (center crop)"
+                          title="Fill entire frame edge-to-edge (pan & zoom)"
                         >
                           Fill (Crop)
                         </button>
@@ -1060,9 +1060,9 @@ export default function App() {
                           type="button"
                           className={`fit-btn ${fitMode === 'contain' ? 'active' : ''}`}
                           onClick={() => setFitMode('contain')}
-                          title="Fit entire video inside dark frame (no cropping)"
+                          title="Fit entire video inside solid dark frame (no cropping)"
                         >
-                          Dark Pad
+                          Clean Pad
                         </button>
                         </div>
                       </div>

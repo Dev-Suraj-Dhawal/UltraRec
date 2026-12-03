@@ -78,7 +78,12 @@ export function renderCompositeFrame(
   const cornerRadius = frameStyle === 'studio' ? Math.round(Math.min(containW, containH) * 0.025) : 0;
 
   if (fitMode === 'blur') {
-    // Clean blurred ambient backdrop + full uncropped video
+    // Smart Fit: preserve 100% of the scene edge-to-edge with soft ambient scene backdrop
+    if (containW === dstW && containH === dstH) {
+      ctx.drawImage(source, 0, 0, dstW, dstH);
+      return;
+    }
+
     const bgScale = coverBaseScale * 1.1;
     const bgW = Math.round(srcW * bgScale);
     const bgH = Math.round(srcH * bgScale);
@@ -86,11 +91,11 @@ export function renderCompositeFrame(
     const bgY = Math.round((dstH - bgH) / 2);
 
     ctx.save();
-    ctx.filter = 'blur(26px) brightness(0.62)';
+    ctx.filter = 'blur(32px) brightness(0.55) saturate(1.15)';
     ctx.drawImage(source, bgX - 24, bgY - 24, bgW + 48, bgH + 48);
     ctx.restore();
 
-    drawRoundedForeground(containX, containY, containW, containH, cornerRadius, true);
+    ctx.drawImage(source, containX, containY, containW, containH);
   } else if (fitMode === 'cover') {
     ctx.drawImage(source, coverX, coverY, coverW, coverH);
   } else {
