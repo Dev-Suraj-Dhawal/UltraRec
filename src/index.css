@@ -85,6 +85,14 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 html {
   font-size: var(--font-base);
   scroll-behavior: smooth;
@@ -729,6 +737,7 @@ body {
 .source-card.active {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
   color: var(--text-primary);
 }
 .source-card.active svg {
@@ -1328,6 +1337,7 @@ body {
 
 /* ── Studio Stage Empty State ── */
 .preview-placeholder {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1342,6 +1352,20 @@ body {
   background: var(--surface-2);
   margin-bottom: 1.5rem;
 }
+
+.vf-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--accent);
+  border-style: solid;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.vf-tl { top: 14px; left: 14px; border-width: 1.5px 0 0 1.5px; }
+.vf-tr { top: 14px; right: 14px; border-width: 1.5px 1.5px 0 0; }
+.vf-bl { bottom: 14px; left: 14px; border-width: 0 0 1.5px 1.5px; }
+.vf-br { bottom: 14px; right: 14px; border-width: 0 1.5px 1.5px 0; }
 
 .stage-illustration {
   width: 290px;
@@ -1392,16 +1416,16 @@ body {
 
 .workflow-step em {
   font-style: normal;
+  font-family: var(--font-mono);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #041319;
-  font-size: 0.65rem;
-  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  font-size: 0.66rem;
+  font-weight: 700;
 }
 
 .workflow-sep {
@@ -1417,9 +1441,9 @@ body {
 
 .recordings-list {
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.6rem;
   max-height: 320px;
   overflow-y: auto;
   padding-right: 2px;

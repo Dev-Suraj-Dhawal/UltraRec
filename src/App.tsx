@@ -1187,24 +1187,28 @@ export default function App() {
                       onClick={handleTrim}
                       disabled={trimming || trimEnd <= trimStart}
                     >
-                      {trimming ? 'Trimming…' : '✂️ Save Trimmed Clip'}
+                      {trimming ? 'Trimming…' : 'Save Trimmed Clip'}
                     </button>
                   </div>
                 )}
               </div>
             ) : (
               <div className="preview-placeholder">
+                <span className="vf-corner vf-tl" aria-hidden="true" />
+                <span className="vf-corner vf-tr" aria-hidden="true" />
+                <span className="vf-corner vf-bl" aria-hidden="true" />
+                <span className="vf-corner vf-br" aria-hidden="true" />
                 <StudioStageIllustration className="stage-illustration" />
                 <h2 className="placeholder-title">
                   Studio <span className="placeholder-title-accent">Stage</span>
                 </h2>
-                <p className="placeholder-subtitle">Capture your screen, webcam, and audio with zero uploads.</p>
+                <p className="placeholder-subtitle">Zero-upload screen, webcam, and audio capture with hardware MP4 export.</p>
                 <div className="workflow-steps" aria-hidden="true">
-                  <span className="workflow-step"><em>1</em> Pick screen</span>
+                  <span className="workflow-step"><em>01</em> Pick Screen</span>
                   <span className="workflow-sep">→</span>
-                  <span className="workflow-step"><em>2</em> Record</span>
+                  <span className="workflow-step"><em>02</em> Capture</span>
                   <span className="workflow-sep">→</span>
-                  <span className="workflow-step"><em>3</em> Trim &amp; Resize</span>
+                  <span className="workflow-step"><em>03</em> Trim &amp; Resize</span>
                 </div>
               </div>
             )}
