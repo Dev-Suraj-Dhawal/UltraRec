@@ -890,7 +890,7 @@ export default function App() {
                   <div className="source-matrix">
                     <button
                       type="button"
-                      className={`source-card ${micEnabled ? 'active' : ''}`}
+                      className={`source-card source-pz-mic ${micEnabled ? 'active' : ''}`}
                       onClick={() => setMicEnabled(v => !v)}
                       aria-pressed={micEnabled}
                     >
@@ -899,7 +899,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      className={`source-card ${systemAudio ? 'active' : ''}`}
+                      className={`source-card source-pz-sys ${systemAudio ? 'active' : ''}`}
                       onClick={() => setSystemAudio(v => !v)}
                       aria-pressed={systemAudio}
                     >
@@ -908,7 +908,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      className={`source-card ${cameraEnabled ? 'active' : ''}`}
+                      className={`source-card source-pz-cam ${cameraEnabled ? 'active' : ''}`}
                       onClick={() => setCameraEnabled(v => !v)}
                       aria-pressed={cameraEnabled}
                     >
@@ -917,7 +917,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      className={`source-card ${countdownEnabled ? 'active' : ''}`}
+                      className={`source-card source-pz-timer ${countdownEnabled ? 'active' : ''}`}
                       onClick={() => setCountdownEnabled(v => !v)}
                       aria-pressed={countdownEnabled}
                     >
