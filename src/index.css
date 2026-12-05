@@ -333,6 +333,71 @@ body {
     var(--inner-highlight);
 }
 
+.console-3d-deck {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color var(--transition);
+  gap: 0.9rem;
+}
+
+/* ── 3D Extruded Modular Puzzle Blocks ── */
+.mod-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transform: translateZ(10px);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.mod-block:hover {
+  transform: translateZ(18px) translateY(-2px);
+}
+
+.mod-block-orange {
+  border-color: rgba(255, 90, 31, 0.42);
+  box-shadow: 0 5px 0 rgba(180, 52, 10, 0.55), 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+
+.mod-block-green {
+  border-color: rgba(34, 197, 94, 0.35);
+  box-shadow: 0 5px 0 rgba(21, 128, 61, 0.45), 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+.mod-block-green .setting-label {
+  color: #4ADE80;
+}
+
+.mod-block-blue {
+  border-color: rgba(59, 130, 246, 0.38);
+  box-shadow: 0 5px 0 rgba(29, 78, 216, 0.48), 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+.mod-block-blue .setting-label {
+  color: #60A5FA;
+}
+
+.mod-block-yellow {
+  flex-direction: row;
+  border-color: rgba(234, 179, 8, 0.38);
+  box-shadow: 0 5px 0 rgba(161, 98, 7, 0.48), 0 10px 22px rgba(0, 0, 0, 0.35);
+  padding: 0.75rem 1rem !important;
+  margin-top: 0.15rem !important;
+  border-top: 1px solid rgba(234, 179, 8, 0.38) !important;
+}
+
+[data-theme="light"] .mod-block-green .setting-label { color: #15803D; }
+[data-theme="light"] .mod-block-blue .setting-label { color: #1D4ED8; }
+
+.mod-block .recorder-hero {
+  margin-bottom: 0;
+}
+
+.mod-block .control-row {
+  margin-bottom: 0;
+}
+
 .panel-preview {
   display: flex;
   flex-direction: column;
@@ -1772,6 +1837,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .console-3d-deck {
+    transform: none !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;

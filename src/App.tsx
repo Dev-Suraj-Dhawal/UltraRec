@@ -91,6 +91,9 @@ export default function App() {
   const [micMuted, setMicMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
 
+  // Interactive 3D Console Tilt
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+
   // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const recordedChunks = useRef<Blob[]>([]);
@@ -756,177 +759,199 @@ export default function App() {
         )}
 
         <div className="layout-grid">
-          {/* ── Left panel: Controls ── */}
-          <section className="panel panel-controls" aria-label="Recording controls">
-            <div className="recorder-hero">
-              <div className="hero-dial-wrap">
-                <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
-                  <span /><span /><span /><span /><span /><span />
-                </div>
+          {/* ── Left panel: Dynamic 3D Modular Puzzle Console ── */}
+          <section
+            className="panel panel-controls console-3d-deck"
+            aria-label="Recording controls"
+            style={{
+              transform: `perspective(1100px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+            }}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+              const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+              setTilt({ rx: Number((-ny * 3.5).toFixed(2)), ry: Number((nx * 3.5).toFixed(2)) });
+            }}
+            onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
+          >
+            {/* ── Module 1: Orange Transport Block ── */}
+            <div className="mod-block mod-block-orange">
+              <div className="recorder-hero">
+                <div className="hero-dial-wrap">
+                  <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
+                  </div>
 
-                <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : state === 'countdown' ? 'ring-countdown' : ''}`}>
-                  <div className="status-ring-inner">
-                    {state === 'countdown' ? (
-                      <span className="countdown-display">{countdown}</span>
-                    ) : state === 'recording' || state === 'paused' ? (
-                      <span className="timer-display">{formatDuration(elapsed)}</span>
-                    ) : state === 'converting' ? (
-                      <span className="converting-pct">{convertProgress}%</span>
-                    ) : (
-                      <IconRecord className="idle-svg" width={36} height={36} />
-                    )}
+                  <div className={`status-ring ${state === 'recording' ? 'ring-recording' : state === 'paused' ? 'ring-paused' : state === 'converting' ? 'ring-converting' : state === 'countdown' ? 'ring-countdown' : ''}`}>
+                    <div className="status-ring-inner">
+                      {state === 'countdown' ? (
+                        <span className="countdown-display">{countdown}</span>
+                      ) : state === 'recording' || state === 'paused' ? (
+                        <span className="timer-display">{formatDuration(elapsed)}</span>
+                      ) : state === 'converting' ? (
+                        <span className="converting-pct">{convertProgress}%</span>
+                      ) : (
+                        <IconRecord className="idle-svg" width={36} height={36} />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
+                    <span /><span /><span /><span /><span /><span />
                   </div>
                 </div>
 
-                <div className={`wave-bars ${state === 'recording' ? 'wave-active' : ''}`} aria-hidden="true">
-                  <span /><span /><span /><span /><span /><span />
-                </div>
+                <p className="status-label">
+                  {state === 'idle' && 'Ready to capture'}
+                  {state === 'countdown' && `Starting in ${countdown}…`}
+                  {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Live Recording</>}
+                  {state === 'paused' && 'Recording Paused'}
+                  {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
+                  {state === 'done' && 'Clip Ready'}
+                </p>
               </div>
 
-              <p className="status-label">
-                {state === 'idle' && 'Ready to capture'}
-                {state === 'countdown' && `Starting in ${countdown}…`}
-                {state === 'recording' && <><span className="dot-live" aria-hidden="true" /> Live Recording</>}
-                {state === 'paused' && 'Recording Paused'}
-                {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
-                {state === 'done' && 'Clip Ready'}
-              </p>
-            </div>
-
-            <div className="control-row">
-              {!isRecordingActive && state !== 'converting' && (
-                <button
-                  className="btn btn-primary btn-large"
-                  onClick={state === 'done' ? () => { setState('idle'); setActiveRecId(null); } : startRecording}
-                >
-                  <IconRecord width={18} height={18} />
-                  {state === 'done' ? 'New Recording' : 'Start Recording'}
-                </button>
-              )}
-              {state === 'countdown' && (
-                <button className="btn btn-danger btn-large" onClick={stopRecording}>
-                  Cancel Countdown
-                </button>
-              )}
-              {(state === 'recording' || state === 'paused') && (
-                <>
-                  <button className="btn btn-warning" onClick={pauseResume}>
-                    {state === 'paused' ? <><IconPlay width={16} height={16} /> Resume</> : <><IconPause width={16} height={16} /> Pause</>}
+              <div className="control-row">
+                {!isRecordingActive && state !== 'converting' && (
+                  <button
+                    className="btn btn-primary btn-large"
+                    onClick={state === 'done' ? () => { setState('idle'); setActiveRecId(null); } : startRecording}
+                  >
+                    <IconRecord width={18} height={18} />
+                    {state === 'done' ? 'New Recording' : 'Start Recording'}
                   </button>
-                  {micTrackRef.current && (
-                    <button
-                      type="button"
-                      className={`btn ${micMuted ? 'btn-muted-active' : 'btn-secondary'}`}
-                      onClick={toggleMicMute}
-                      title="Mute or Unmute Microphone (Alt + M)"
-                    >
-                      <IconMic width={16} height={16} />
-                      {micMuted ? 'Muted' : 'Mic On'}
+                )}
+                {state === 'countdown' && (
+                  <button className="btn btn-danger btn-large" onClick={stopRecording}>
+                    Cancel Countdown
+                  </button>
+                )}
+                {(state === 'recording' || state === 'paused') && (
+                  <>
+                    <button className="btn btn-warning" onClick={pauseResume}>
+                      {state === 'paused' ? <><IconPlay width={16} height={16} /> Resume</> : <><IconPause width={16} height={16} /> Pause</>}
                     </button>
-                  )}
-                  <button className="btn btn-danger" onClick={stopRecording}>
-                    <IconStop width={16} height={16} /> Stop
-                  </button>
-                </>
+                    {micTrackRef.current && (
+                      <button
+                        type="button"
+                        className={`btn ${micMuted ? 'btn-muted-active' : 'btn-secondary'}`}
+                        onClick={toggleMicMute}
+                        title="Mute or Unmute Microphone (Alt + M)"
+                      >
+                        <IconMic width={16} height={16} />
+                        {micMuted ? 'Muted' : 'Mic On'}
+                      </button>
+                    )}
+                    <button className="btn btn-danger" onClick={stopRecording}>
+                      <IconStop width={16} height={16} /> Stop
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {isRecordingActive && (micEnabled || systemAudio) && (
+                <div className="vu-meter-wrap" aria-label="Live audio input level">
+                  <span className="vu-label">{micMuted ? 'MIC MUTED' : 'AUDIO LEVEL'}</span>
+                  <div className="vu-track">
+                    <div
+                      className="vu-fill"
+                      style={{ width: `${micMuted && !systemAudio ? 0 : audioLevel}%` }}
+                    />
+                  </div>
+                </div>
               )}
             </div>
-
-            {isRecordingActive && (micEnabled || systemAudio) && (
-              <div className="vu-meter-wrap" aria-label="Live audio input level">
-                <span className="vu-label">{micMuted ? 'MIC MUTED' : 'AUDIO LEVEL'}</span>
-                <div className="vu-track">
-                  <div
-                    className="vu-fill"
-                    style={{ width: `${micMuted && !systemAudio ? 0 : audioLevel}%` }}
-                  />
-                </div>
-              </div>
-            )}
 
             {!isRecordingActive && state !== 'converting' && (
-              <div className="settings-grid">
-                <div className="setting-group">
-                  <span className="setting-label">Output Format</span>
-                  <div className="segmented-control" role="radiogroup" aria-label="Export Format">
-                    {(['mp4', 'webm'] as const).map(fmt => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        role="radio"
-                        aria-checked={format === fmt}
-                        className={`seg-btn ${format === fmt ? 'active' : ''}`}
-                        onClick={() => setFormat(fmt)}
-                      >
-                        {fmt === 'mp4' ? 'MP4 · H.264' : 'WebM · VP9'}
-                      </button>
-                    ))}
+              <>
+                {/* ── Module 2: Green Format & Bitrate Block ── */}
+                <div className="mod-block mod-block-green">
+                  <div className="setting-group">
+                    <span className="setting-label">Output Format</span>
+                    <div className="segmented-control" role="radiogroup" aria-label="Export Format">
+                      {(['mp4', 'webm'] as const).map(fmt => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          role="radio"
+                          aria-checked={format === fmt}
+                          className={`seg-btn ${format === fmt ? 'active' : ''}`}
+                          onClick={() => setFormat(fmt)}
+                        >
+                          {fmt === 'mp4' ? 'MP4 · H.264' : 'WebM · VP9'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="setting-group">
+                    <span className="setting-label">Bitrate Quality</span>
+                    <div className="segmented-control" role="radiogroup" aria-label="Quality">
+                      {([
+                        { id: 'low', label: '2.5M' },
+                        { id: 'medium', label: '5M' },
+                        { id: 'high', label: '10M' },
+                      ] as const).map(q => (
+                        <button
+                          key={q.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={quality === q.id}
+                          className={`seg-btn ${quality === q.id ? 'active' : ''}`}
+                          onClick={() => setQuality(q.id)}
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                <div className="setting-group">
-                  <span className="setting-label">Bitrate Quality</span>
-                  <div className="segmented-control" role="radiogroup" aria-label="Quality">
-                    {([
-                      { id: 'low', label: '2.5M' },
-                      { id: 'medium', label: '5M' },
-                      { id: 'high', label: '10M' },
-                    ] as const).map(q => (
+                {/* ── Module 3: Blue Capture Sources Block ── */}
+                <div className="mod-block mod-block-blue">
+                  <div className="setting-group">
+                    <span className="setting-label">Capture Sources</span>
+                    <div className="source-matrix">
                       <button
-                        key={q.id}
                         type="button"
-                        role="radio"
-                        aria-checked={quality === q.id}
-                        className={`seg-btn ${quality === q.id ? 'active' : ''}`}
-                        onClick={() => setQuality(q.id)}
+                        className={`source-card source-pz-mic ${micEnabled ? 'active' : ''}`}
+                        onClick={() => setMicEnabled(v => !v)}
+                        aria-pressed={micEnabled}
                       >
-                        {q.label}
+                        <IconMic width={17} height={17} />
+                        <span>Microphone</span>
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        className={`source-card source-pz-sys ${systemAudio ? 'active' : ''}`}
+                        onClick={() => setSystemAudio(v => !v)}
+                        aria-pressed={systemAudio}
+                      >
+                        <IconSpeaker width={17} height={17} />
+                        <span>System Audio</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`source-card source-pz-cam ${cameraEnabled ? 'active' : ''}`}
+                        onClick={() => setCameraEnabled(v => !v)}
+                        aria-pressed={cameraEnabled}
+                      >
+                        <IconCamera width={17} height={17} />
+                        <span>Camera PiP</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`source-card source-pz-timer ${countdownEnabled ? 'active' : ''}`}
+                        onClick={() => setCountdownEnabled(v => !v)}
+                        aria-pressed={countdownEnabled}
+                      >
+                        <IconTimer width={17} height={17} />
+                        <span>3s Timer</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                <div className="setting-group">
-                  <span className="setting-label">Capture Sources</span>
-                  <div className="source-matrix">
-                    <button
-                      type="button"
-                      className={`source-card source-pz-mic ${micEnabled ? 'active' : ''}`}
-                      onClick={() => setMicEnabled(v => !v)}
-                      aria-pressed={micEnabled}
-                    >
-                      <IconMic width={17} height={17} />
-                      <span>Microphone</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`source-card source-pz-sys ${systemAudio ? 'active' : ''}`}
-                      onClick={() => setSystemAudio(v => !v)}
-                      aria-pressed={systemAudio}
-                    >
-                      <IconSpeaker width={17} height={17} />
-                      <span>System Audio</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`source-card source-pz-cam ${cameraEnabled ? 'active' : ''}`}
-                      onClick={() => setCameraEnabled(v => !v)}
-                      aria-pressed={cameraEnabled}
-                    >
-                      <IconCamera width={17} height={17} />
-                      <span>Camera PiP</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`source-card source-pz-timer ${countdownEnabled ? 'active' : ''}`}
-                      onClick={() => setCountdownEnabled(v => !v)}
-                      aria-pressed={countdownEnabled}
-                    >
-                      <IconTimer width={17} height={17} />
-                      <span>3s Timer</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+              </>
             )}
 
             {isRecordingActive && (
@@ -943,7 +968,8 @@ export default function App() {
               </div>
             )}
 
-            <div className="engine-status-bar">
+            {/* ── Module 4: Amber Ultra Fast Engine Block ── */}
+            <div className="mod-block mod-block-yellow engine-status-bar">
               <span className="engine-status-text">
                 {detectedConfig.mode === 'native-mp4' && 'Hardware-accelerated direct MP4 recording'}
                 {detectedConfig.mode === 'remux-h264' && (ffmpegLoaded ? 'Fast H.264 stream-copy remuxing ready' : 'Preparing fast MP4 remux engine…')}
