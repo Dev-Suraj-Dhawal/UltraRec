@@ -127,3 +127,25 @@ export function captureVideoFrame(video: HTMLVideoElement, filename: string): vo
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }, 'image/png');
 }
+
+/** Copy the current frame of a video element directly to the system clipboard as PNG. */
+export async function copyVideoFrameToClipboard(video: HTMLVideoElement): Promise<boolean> {
+  if (!video.videoWidth || !video.videoHeight || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    return false;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return false;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}

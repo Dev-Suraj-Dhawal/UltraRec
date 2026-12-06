@@ -23,10 +23,18 @@ import {
 } from './components/Icons';
 import { fastResizeVideo, renderCompositeFrame } from './utils/fastResize';
 import {
+  clearAllRecordingsInDb,
+  deleteRecordingFromDb,
+  loadSavedRecordings,
+  saveRecordingToDb,
+  updateRecordingNameInDb,
+} from './utils/storage';
+import {
   BITRATE_MAP,
   CRF_MAP,
   DEVICE_PRESETS,
   captureVideoFrame,
+  copyVideoFrameToClipboard,
   detectRecorderConfig,
   formatBytes,
   formatDuration,
@@ -54,6 +62,7 @@ export default function App() {
   const [countdown, setCountdown] = useState(0);
 
   // Settings
+  const [captureMode, setCaptureMode] = useState<'screen' | 'camera'>('screen');
   const [format, setFormat] = useState<ExportFormat>('mp4');
   const [quality, setQuality] = useState<Quality>('medium');
   const [micEnabled, setMicEnabled] = useState(true);
@@ -86,6 +95,7 @@ export default function App() {
   const [resizing, setResizing] = useState(false);
   const [resizeProgress, setResizeProgress] = useState(0);
   const [exportingGif, setExportingGif] = useState(false);
+  const [frameCopied, setFrameCopied] = useState(false);
 
   // Live Mic Mute & VU Level Meter state
   const [micMuted, setMicMuted] = useState(false);
@@ -122,6 +132,16 @@ export default function App() {
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
+
+  // Load persisted recordings from IndexedDB on mount
+  useEffect(() => {
+    loadSavedRecordings().then((saved) => {
+      if (saved.length > 0) {
+        setRecordings(saved);
+        setActiveRecId(saved[0].id);
+      }
+    });
+  }, []);
 
   // Only preload FFmpeg when browser needs remuxing/transcoding for MP4
   useEffect(() => {
@@ -213,6 +233,7 @@ export default function App() {
     setActiveRecId(id);
     setTrimOpen(false);
     setState('done');
+    void saveRecordingToDb(rec);
   }, []);
 
   const handleStop = useCallback(async () => {
@@ -269,30 +290,40 @@ export default function App() {
   const startRecording = useCallback(async () => {
     setError(null);
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 60, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: systemAudio,
-      });
-      rawStreamsRef.current = [displayStream];
-
-      // Optional Webcam PiP stream
+      let primaryStream: MediaStream;
       let camStream: MediaStream | null = null;
-      if (cameraEnabled) {
-        try {
-          camStream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: 'user' },
-            audio: false,
-          });
-          rawStreamsRef.current.push(camStream);
-        } catch {
-          setError('Camera permission denied — recording screen without webcam.');
+
+      if (captureMode === 'camera') {
+        primaryStream = await navigator.mediaDevices.getUserMedia({
+          video: { frameRate: 60, width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: 'user' },
+          audio: false,
+        });
+        rawStreamsRef.current = [primaryStream];
+      } else {
+        primaryStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 60, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: systemAudio,
+        });
+        rawStreamsRef.current = [primaryStream];
+
+        // Optional Webcam PiP stream
+        if (cameraEnabled) {
+          try {
+            camStream = await navigator.mediaDevices.getUserMedia({
+              video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: 'user' },
+              audio: false,
+            });
+            rawStreamsRef.current.push(camStream);
+          } catch {
+            setError('Camera permission denied — recording screen without webcam.');
+          }
         }
       }
 
       // Audio mixing
       const audioStreams: MediaStream[] = [];
-      if (systemAudio && displayStream.getAudioTracks().length > 0) {
-        audioStreams.push(new MediaStream(displayStream.getAudioTracks()));
+      if (captureMode === 'screen' && systemAudio && primaryStream.getAudioTracks().length > 0) {
+        audioStreams.push(new MediaStream(primaryStream.getAudioTracks()));
       }
       if (micEnabled) {
         try {
@@ -315,7 +346,7 @@ export default function App() {
       let videoTrack: MediaStreamTrack;
       if (camStream) {
         const screenVid = document.createElement('video');
-        screenVid.srcObject = displayStream;
+        screenVid.srcObject = primaryStream;
         screenVid.muted = true;
         await screenVid.play();
 
@@ -324,7 +355,7 @@ export default function App() {
         camVid.muted = true;
         await camVid.play();
 
-        const settings = displayStream.getVideoTracks()[0].getSettings();
+        const settings = primaryStream.getVideoTracks()[0].getSettings();
         const canvas = document.createElement('canvas');
         canvas.width = settings.width || 1920;
         canvas.height = settings.height || 1080;
@@ -367,7 +398,7 @@ export default function App() {
         const canvasStream = canvas.captureStream(30);
         videoTrack = canvasStream.getVideoTracks()[0];
       } else {
-        videoTrack = displayStream.getVideoTracks()[0];
+        videoTrack = primaryStream.getVideoTracks()[0];
       }
 
       const tracks: MediaStreamTrack[] = [videoTrack];
@@ -427,7 +458,7 @@ export default function App() {
       };
       mediaRecorder.current.onstop = handleStop;
 
-      displayStream.getVideoTracks()[0].onended = () => stopRecording();
+      primaryStream.getVideoTracks()[0].onended = () => stopRecording();
 
       const beginCapture = () => {
         mediaRecorder.current?.start(250);
@@ -457,7 +488,7 @@ export default function App() {
       const msg = err instanceof Error ? err.message : 'Failed to start recording';
       setError(msg.includes('Permission denied') ? 'Screen share permission denied. Please allow screen recording.' : msg);
     }
-  }, [format, quality, micEnabled, systemAudio, cameraEnabled, countdownEnabled, handleStop, stopRecording, cleanupStreams]);
+  }, [captureMode, format, quality, micEnabled, systemAudio, cameraEnabled, countdownEnabled, handleStop, stopRecording, cleanupStreams]);
 
   const pauseResume = useCallback(() => {
     if (!mediaRecorder.current) return;
@@ -508,16 +539,27 @@ export default function App() {
     const target = recordings.find(r => r.id === id);
     if (target) URL.revokeObjectURL(target.url);
     setRecordings(prev => prev.filter(r => r.id !== id));
+    void deleteRecordingFromDb(id);
     if (activeRecId === id) {
       setActiveRecId(null);
       setTrimOpen(false);
     }
   };
 
+  const clearAllRecordings = () => {
+    recordings.forEach(r => URL.revokeObjectURL(r.url));
+    setRecordings([]);
+    setActiveRecId(null);
+    setTrimOpen(false);
+    setResizeOpen(false);
+    void clearAllRecordingsInDb();
+  };
+
   const commitRename = (id: string) => {
     const trimmed = editingName.trim();
     if (trimmed) {
       setRecordings(prev => prev.map(r => r.id === id ? { ...r, name: trimmed } : r));
+      void updateRecordingNameInDb(id, trimmed);
     }
     setEditingId(null);
   };
@@ -563,6 +605,7 @@ export default function App() {
       setRecordings(prev => [rec, ...prev]);
       setActiveRecId(id);
       setTrimOpen(false);
+      void saveRecordingToDb(rec);
     } catch {
       setError('Quick trim failed for this clip.');
     } finally {
@@ -604,6 +647,7 @@ export default function App() {
       setRecordings(prev => [rec, ...prev]);
       setActiveRecId(id);
       setResizeOpen(false);
+      void saveRecordingToDb(rec);
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setError('Screen size conversion failed for this clip.');
@@ -910,6 +954,30 @@ export default function App() {
                 {/* ── Module 3: Blue Capture Sources Block ── */}
                 <div className="mod-block mod-block-blue">
                   <div className="setting-group">
+                    <span className="setting-label">Capture Mode</span>
+                    <div className="segmented-control" role="radiogroup" aria-label="Capture Mode">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={captureMode === 'screen'}
+                        className={`seg-btn ${captureMode === 'screen' ? 'active' : ''}`}
+                        onClick={() => setCaptureMode('screen')}
+                      >
+                        Screen
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={captureMode === 'camera'}
+                        className={`seg-btn ${captureMode === 'camera' ? 'active' : ''}`}
+                        onClick={() => setCaptureMode('camera')}
+                      >
+                        Camera Only
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="setting-group">
                     <span className="setting-label">Capture Sources</span>
                     <div className="source-matrix">
                       <button
@@ -921,24 +989,28 @@ export default function App() {
                         <IconMic width={17} height={17} />
                         <span>Microphone</span>
                       </button>
-                      <button
-                        type="button"
-                        className={`source-card source-pz-sys ${systemAudio ? 'active' : ''}`}
-                        onClick={() => setSystemAudio(v => !v)}
-                        aria-pressed={systemAudio}
-                      >
-                        <IconSpeaker width={17} height={17} />
-                        <span>System Audio</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`source-card source-pz-cam ${cameraEnabled ? 'active' : ''}`}
-                        onClick={() => setCameraEnabled(v => !v)}
-                        aria-pressed={cameraEnabled}
-                      >
-                        <IconCamera width={17} height={17} />
-                        <span>Camera PiP</span>
-                      </button>
+                      {captureMode === 'screen' && (
+                        <>
+                          <button
+                            type="button"
+                            className={`source-card source-pz-sys ${systemAudio ? 'active' : ''}`}
+                            onClick={() => setSystemAudio(v => !v)}
+                            aria-pressed={systemAudio}
+                          >
+                            <IconSpeaker width={17} height={17} />
+                            <span>System Audio</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`source-card source-pz-cam ${cameraEnabled ? 'active' : ''}`}
+                            onClick={() => setCameraEnabled(v => !v)}
+                            aria-pressed={cameraEnabled}
+                          >
+                            <IconCamera width={17} height={17} />
+                            <span>Camera PiP</span>
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         className={`source-card source-pz-timer ${countdownEnabled ? 'active' : ''}`}
@@ -1017,6 +1089,22 @@ export default function App() {
                       title="Save current video frame as PNG"
                     >
                       <IconSnapshot width={15} height={15} /> Snapshot
+                    </button>
+                    <button
+                      className={`btn-tool ${frameCopied ? 'btn-tool-active' : ''}`}
+                      onClick={async () => {
+                        if (!previewVideoRef.current) return;
+                        const ok = await copyVideoFrameToClipboard(previewVideoRef.current);
+                        if (ok) {
+                          setFrameCopied(true);
+                          setTimeout(() => setFrameCopied(false), 1800);
+                        } else {
+                          setError('Clipboard image copy is not supported in this browser.');
+                        }
+                      }}
+                      title="Copy current video frame to clipboard (Ctrl+V in Slack/GitHub)"
+                    >
+                      {frameCopied ? '✓ Copied' : 'Copy Frame'}
                     </button>
                     <button
                       className={`btn-tool ${trimOpen ? 'btn-tool-active' : ''}`}
@@ -1241,7 +1329,17 @@ export default function App() {
 
             {recordings.length > 0 && (
               <div className="recordings-section">
-                <h2 className="section-title">Recordings ({recordings.length})</h2>
+                <div className="recordings-header">
+                  <h2 className="section-title">Saved Library ({recordings.length})</h2>
+                  <button
+                    type="button"
+                    className="btn-tool"
+                    onClick={clearAllRecordings}
+                    title="Delete all saved recordings from browser storage"
+                  >
+                    Clear All
+                  </button>
+                </div>
                 <ul className="recordings-list" role="list">
                   {recordings.map(rec => (
                     <li key={rec.id} className={`recording-item ${rec.id === activeRecId ? 'active' : ''}`}>
