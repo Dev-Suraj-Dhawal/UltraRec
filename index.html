@@ -35,6 +35,18 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
     <meta name="theme-color" content="#0A0B10" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ultrarec-theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', t === 'light' ? '#EAEFF6' : '#0A0B10');
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- LCP optimization: preconnect to Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
@@ -85,10 +97,14 @@
   <body>
     <div id="root">
       <!-- Inline critical skeleton to minimize LCP -->
-      <div style="display:flex;flex-direction:column;min-height:100dvh;background:#0d0f14;color:#f0f2f7">
-        <header style="display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;border-bottom:1px solid rgba(255,255,255,0.08);background:#161a24">
-          <div style="display:flex;align-items:center;gap:0.5rem;font-size:1.3rem;font-weight:800">⚡ UltraRec</div>
-        </header>
+      <style>
+        .ur-boot{display:flex;flex-direction:column;min-height:100dvh;background:#0A0B10;color:#F4F6FB;font-family:system-ui,-apple-system,sans-serif}
+        .ur-boot-hdr{display:flex;align-items:center;height:54px;padding:0 1.5rem;border-bottom:1px solid rgba(212,220,245,0.08);background:#0A0B10;font-weight:700;font-size:1.08rem;letter-spacing:-0.03em}
+        [data-theme="light"] .ur-boot{background:#EAEFF6;color:#0F172A}
+        [data-theme="light"] .ur-boot-hdr{background:#EAEFF6;border-bottom-color:rgba(15,23,42,0.1)}
+      </style>
+      <div class="ur-boot">
+        <header class="ur-boot-hdr">UltraRec</header>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

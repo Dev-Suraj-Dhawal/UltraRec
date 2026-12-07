@@ -99,7 +99,13 @@ export default function App() {
   const [convertProgress, setConvertProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [ffmpegLoaded, setFfmpegLoaded] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('ultrarec-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
@@ -199,9 +205,14 @@ export default function App() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [state]);
 
-  // Apply theme to <html>
+  // Apply & persist theme
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('ultrarec-theme', theme);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
   }, [theme]);
 
   const cleanupStreams = useCallback(() => {
