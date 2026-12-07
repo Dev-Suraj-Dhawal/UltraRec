@@ -4,28 +4,35 @@
    ───────────────────────────────────────────────────────────── */
 
 :root {
-  --accent: #3B82F6;
-  --accent-bright: #3B82F6;
-  --accent-strong: #2563EB;
-  --accent-soft: rgba(59, 130, 246, 0.12);
+  /* UltraRec Original Dark Palette — Created 2026-12-07 */
+  --ur-abyss-ink: #0A0B10;
+  --ur-velvet-slate: #11131C;
+  --ur-midnight-card: #171A26;
+  --ur-astral-cobalt: #4E7BFF;
+  --ur-astral-cobalt-deep: #3A64E8;
+
+  --accent: var(--ur-astral-cobalt);
+  --accent-bright: var(--ur-astral-cobalt);
+  --accent-strong: var(--ur-astral-cobalt-deep);
+  --accent-soft: rgba(78, 123, 255, 0.14);
   --accent-glow: transparent;
 
-  --bg: #09090B;
+  --bg: var(--ur-abyss-ink);
   --bg-ambient: none;
 
-  --surface-1: #111114;
-  --surface-2: #18181B;
-  --surface-3: #222226;
-  --bg-input: #0D0D10;
+  --surface-1: var(--ur-velvet-slate);
+  --surface-2: var(--ur-midnight-card);
+  --surface-3: #1F2434;
+  --bg-input: #0D0F16;
 
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.16);
+  --border: rgba(212, 220, 245, 0.08);
+  --border-hover: rgba(78, 123, 255, 0.36);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
-  --text-primary: #FAFAFA;
-  --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
-  --text-label: #A1A1AA;
+  --text-primary: #F4F6FB;
+  --text-secondary: #9BA3B8;
+  --text-muted: #6B738A;
+  --text-label: #9BA3B8;
 
   --danger: #EF4444;
   --warning: #3B82F6;
