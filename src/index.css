@@ -981,6 +981,21 @@ body {
   flex-direction: column;
 }
 
+.panel-preview.panel-drag-active {
+  border-color: var(--accent-bright);
+  background: var(--accent-soft);
+}
+
+.stage-import-btn {
+  margin-top: 0.4rem;
+}
+
+.recordings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .preview-section {
   margin-bottom: 1.5rem;
 }

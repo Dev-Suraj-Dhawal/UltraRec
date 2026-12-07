@@ -96,6 +96,7 @@ export default function App() {
   const [resizeProgress, setResizeProgress] = useState(0);
   const [exportingGif, setExportingGif] = useState(false);
   const [frameCopied, setFrameCopied] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   // Live Mic Mute & VU Level Meter state
   const [micMuted, setMicMuted] = useState(false);
@@ -116,6 +117,7 @@ export default function App() {
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const liveStageVideoRef = useRef<HTMLVideoElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const resizePreviewCanvasRef = useRef<HTMLCanvasElement>(null);
   const resizeAbortRef = useRef<AbortController | null>(null);
   const micTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -129,6 +131,7 @@ export default function App() {
   const detectedConfig = detectRecorderConfig(format);
   const activeRecording = recordings.find(r => r.id === activeRecId) ?? null;
   const selectedPreset = DEVICE_PRESETS.find(p => p.id === selectedPresetId) ?? DEVICE_PRESETS[2];
+  const totalLibraryBytes = recordings.reduce((acc, r) => acc + r.size, 0);
 
   useEffect(() => { formatRef.current = format; }, [format]);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
@@ -562,6 +565,45 @@ export default function App() {
       void updateRecordingNameInDb(id, trimmed);
     }
     setEditingId(null);
+  };
+
+  const handleImportVideo = async (file: File) => {
+    if (!file.type.startsWith('video/')) {
+      setError('Please select a valid video file (MP4, WebM, MOV).');
+      return;
+    }
+    setError(null);
+    const url = URL.createObjectURL(file);
+    let duration = 0;
+    try {
+      const probe = document.createElement('video');
+      probe.preload = 'metadata';
+      probe.src = url;
+      duration = await new Promise<number>((resolve) => {
+        probe.onloadedmetadata = () => resolve(Number.isFinite(probe.duration) ? Math.round(probe.duration) : 0);
+        probe.onerror = () => resolve(0);
+      });
+    } catch {
+      duration = 0;
+    }
+
+    const id = generateId();
+    const fmt: ExportFormat = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
+    const rec: Recording = {
+      id,
+      url,
+      blob: file,
+      name: file.name.replace(/\.[^.]+$/, '') || 'Imported Video',
+      duration,
+      size: file.size,
+      timestamp: Date.now(),
+      format: fmt,
+    };
+    setRecordings(prev => [rec, ...prev]);
+    setActiveRecId(id);
+    setTrimOpen(false);
+    setResizeOpen(false);
+    void saveRecordingToDb(rec);
   };
 
   const handleTrim = async () => {
@@ -1055,7 +1097,29 @@ export default function App() {
           </section>
 
           {/* ── Right panel: Live Monitor, Preview, Quick Tools & History ── */}
-          <section className="panel panel-preview" aria-label="Preview and recordings">
+          <section
+            className={`panel panel-preview ${dragActive ? 'panel-drag-active' : ''}`}
+            aria-label="Preview and recordings"
+            onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void handleImportVideo(file);
+            }}
+          >
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleImportVideo(file);
+                e.target.value = '';
+              }}
+            />
             {isRecordingActive ? (
               <div className="preview-section">
                 <div className="preview-header">
@@ -1324,21 +1388,40 @@ export default function App() {
                   <span className="workflow-sep">→</span>
                   <span className="workflow-step"><em>03</em> Trim &amp; Resize</span>
                 </div>
+                <button
+                  type="button"
+                  className="btn-tool stage-import-btn"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  + Import Local Video (MP4 / WebM)
+                </button>
               </div>
             )}
 
             {recordings.length > 0 && (
               <div className="recordings-section">
                 <div className="recordings-header">
-                  <h2 className="section-title">Saved Library ({recordings.length})</h2>
-                  <button
-                    type="button"
-                    className="btn-tool"
-                    onClick={clearAllRecordings}
-                    title="Delete all saved recordings from browser storage"
-                  >
-                    Clear All
-                  </button>
+                  <h2 className="section-title">
+                    Saved Library ({recordings.length}) · {formatBytes(totalLibraryBytes)}
+                  </h2>
+                  <div className="recordings-header-actions">
+                    <button
+                      type="button"
+                      className="btn-tool"
+                      onClick={() => importInputRef.current?.click()}
+                      title="Import a local MP4 or WebM video to edit or resize"
+                    >
+                      + Import
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-tool"
+                      onClick={clearAllRecordings}
+                      title="Delete all saved recordings from browser storage"
+                    >
+                      Clear All
+                    </button>
+                  </div>
                 </div>
                 <ul className="recordings-list" role="list">
                   {recordings.map(rec => (

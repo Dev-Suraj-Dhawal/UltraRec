@@ -1,0 +1,17 @@
+{
+  "name": "UltraRec Studio",
+  "short_name": "UltraRec",
+  "description": "Zero-upload, 100% in-browser screen recorder & video studio by Suraj Dhawal.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0C0B0A",
+  "theme_color": "#FF5A1F",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
