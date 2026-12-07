@@ -35,6 +35,7 @@ import {
   captureVideoFrame,
   copyVideoFrameToClipboard,
   detectRecorderConfig,
+  downloadBlob,
   formatBytes,
   formatDuration,
   generateId,
@@ -42,7 +43,6 @@ import {
   type DevicePreset,
   type ExportFormat,
   type FitMode,
-  type FrameStyle,
   type Quality,
   type RecorderMode,
   type Recording,
@@ -50,8 +50,34 @@ import {
 } from './utils/recorder';
 import './index.css';
 
-// ─── FFmpeg singleton ────────────────────────────────────────────────────────
+// ─── FFmpeg singleton & job runner ───────────────────────────────────────────
 const ffmpeg = new FFmpeg();
+
+async function runFfmpegJob(
+  inFile: string,
+  inputBlob: Blob,
+  outFile: string,
+  args: string[],
+  outMime: string,
+  onProgress?: (pct: number) => void,
+): Promise<Blob> {
+  if (!ffmpeg.loaded) await ffmpeg.load();
+  const handleProgress = onProgress
+    ? ({ progress }: { progress: number }) => onProgress(Math.min(100, Math.max(0, Math.round(progress * 100))))
+    : null;
+  if (handleProgress) ffmpeg.on('progress', handleProgress);
+  try {
+    await ffmpeg.writeFile(inFile, new Uint8Array(await inputBlob.arrayBuffer()));
+    await ffmpeg.exec(args);
+    const outData = await ffmpeg.readFile(outFile);
+    const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
+    return new Blob([bytes], { type: outMime });
+  } finally {
+    if (handleProgress) ffmpeg.off('progress', handleProgress);
+    await ffmpeg.deleteFile(inFile).catch(() => {});
+    await ffmpeg.deleteFile(outFile).catch(() => {});
+  }
+}
 
 export default function App() {
   const [state, setState] = useState<RecordingState>('idle');
@@ -84,11 +110,10 @@ export default function App() {
   const [videoDuration, setVideoDuration] = useState(0);
   const [trimming, setTrimming] = useState(false);
 
-  // Screen Size / Device Converter & Studio Frame state
+  // Screen Size / Device Converter state
   const [resizeOpen, setResizeOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('mobile-9-16');
   const [fitMode, setFitMode] = useState<FitMode>('blur');
-  const frameStyle: FrameStyle = 'none';
   const [panX, setPanX] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [resizing, setResizing] = useState(false);
@@ -136,12 +161,13 @@ export default function App() {
 
   // Load persisted recordings from IndexedDB on mount
   useEffect(() => {
+    let cancelled = false;
     loadSavedRecordings().then((saved) => {
-      if (saved.length > 0) {
-        setRecordings(saved);
-        setActiveRecId(saved[0].id);
-      }
+      if (cancelled || saved.length === 0) return;
+      setRecordings(saved);
+      setActiveRecId(saved[0].id);
     });
+    return () => { cancelled = true; };
   }, []);
 
   // Only preload FFmpeg when browser needs remuxing/transcoding for MP4
@@ -217,14 +243,19 @@ export default function App() {
     }
   }, [cleanupStreams]);
 
-  const addSavedRecording = useCallback((blob: Blob, fmt: ExportFormat, duration: number) => {
-    const url = URL.createObjectURL(blob);
+  const saveClip = useCallback((
+    blob: Blob,
+    fmt: ExportFormat,
+    duration: number,
+    name = `Recording ${new Date().toLocaleTimeString()}`,
+    nextState?: RecordingState,
+  ) => {
     const id = generateId();
     const rec: Recording = {
       id,
-      url,
+      url: URL.createObjectURL(blob),
       blob,
-      name: `Recording ${new Date().toLocaleTimeString()}`,
+      name,
       duration,
       size: blob.size,
       timestamp: Date.now(),
@@ -233,7 +264,8 @@ export default function App() {
     setRecordings(prev => [rec, ...prev]);
     setActiveRecId(id);
     setTrimOpen(false);
-    setState('done');
+    setResizeOpen(false);
+    if (nextState) setState(nextState);
     void saveRecordingToDb(rec);
   }, []);
 
@@ -242,51 +274,31 @@ export default function App() {
     const activeFormat = formatRef.current;
     const activeQuality = qualityRef.current;
     const mode = activeModeRef.current;
+    const chunks = recordedChunks.current;
+    recordedChunks.current = [];
 
     // ── Tier 1: Zero-conversion Native MP4 or Native WebM (instant!) ──
     if (mode === 'native-mp4' || mode === 'native-webm') {
       const targetMime = mode === 'native-mp4' ? 'video/mp4' : 'video/webm';
-      const blob = new Blob(recordedChunks.current, { type: targetMime });
-      addSavedRecording(blob, activeFormat, duration);
+      saveClip(new Blob(chunks, { type: targetMime }), activeFormat, duration, undefined, 'done');
       return;
     }
 
     // ── Tier 2: Fast H.264 Stream-Copy Remuxing OR Ultrafast Transcode ──
-    const webmBlob = new Blob(recordedChunks.current, { type: 'video/webm' });
+    const webmBlob = new Blob(chunks, { type: 'video/webm' });
     try {
-      if (!ffmpeg.loaded) await ffmpeg.load();
-
-      const onProgress = ({ progress }: { progress: number }) => {
-        setConvertProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
-      };
-      ffmpeg.on('progress', onProgress);
-
-      const data = new Uint8Array(await webmBlob.arrayBuffer());
-      await ffmpeg.writeFile('input.webm', data);
-
       const ffmpegArgs = mode === 'remux-h264'
         ? ['-i', 'input.webm', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4']
         : ['-i', 'input.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', CRF_MAP[activeQuality], '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'output.mp4'];
-
-      await ffmpeg.exec(ffmpegArgs);
-
-      const mp4Data = await ffmpeg.readFile('output.mp4');
-      ffmpeg.off('progress', onProgress);
-
-      const mp4Bytes = mp4Data instanceof Uint8Array ? new Uint8Array(mp4Data) : new TextEncoder().encode(mp4Data);
-      const mp4Blob = new Blob([mp4Bytes], { type: 'video/mp4' });
-
-      await ffmpeg.deleteFile('input.webm').catch(() => {});
-      await ffmpeg.deleteFile('output.mp4').catch(() => {});
-
+      const mp4Blob = await runFfmpegJob('input.webm', webmBlob, 'output.mp4', ffmpegArgs, 'video/mp4', setConvertProgress);
       setConvertProgress(0);
-      addSavedRecording(mp4Blob, 'mp4', duration);
+      saveClip(mp4Blob, 'mp4', duration, undefined, 'done');
     } catch {
       setError('MP4 conversion failed. Saved as WebM instead.');
       setConvertProgress(0);
-      addSavedRecording(webmBlob, 'webm', duration);
+      saveClip(webmBlob, 'webm', duration, undefined, 'done');
     }
-  }, [addSavedRecording]);
+  }, [saveClip]);
 
   const startRecording = useCallback(async () => {
     setError(null);
@@ -530,10 +542,7 @@ export default function App() {
   }, [state, startRecording, stopRecording, pauseResume, toggleMicMute]);
 
   const downloadRecording = (rec: Recording) => {
-    const a = document.createElement('a');
-    a.href = rec.url;
-    a.download = `${sanitizeFilename(rec.name)}.${rec.format}`;
-    a.click();
+    downloadBlob(rec.blob, `${sanitizeFilename(rec.name)}.${rec.format}`);
   };
 
   const deleteRecording = (id: string) => {
@@ -544,6 +553,7 @@ export default function App() {
     if (activeRecId === id) {
       setActiveRecId(null);
       setTrimOpen(false);
+      setResizeOpen(false);
     }
   };
 
@@ -571,37 +581,22 @@ export default function App() {
       return;
     }
     setError(null);
-    const url = URL.createObjectURL(file);
+    const probeUrl = URL.createObjectURL(file);
     let duration = 0;
     try {
       const probe = document.createElement('video');
       probe.preload = 'metadata';
-      probe.src = url;
+      probe.src = probeUrl;
       duration = await new Promise<number>((resolve) => {
         probe.onloadedmetadata = () => resolve(Number.isFinite(probe.duration) ? Math.round(probe.duration) : 0);
         probe.onerror = () => resolve(0);
       });
-    } catch {
-      duration = 0;
+    } finally {
+      URL.revokeObjectURL(probeUrl);
     }
 
-    const id = generateId();
     const fmt: ExportFormat = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
-    const rec: Recording = {
-      id,
-      url,
-      blob: file,
-      name: file.name.replace(/\.[^.]+$/, '') || 'Imported Video',
-      duration,
-      size: file.size,
-      timestamp: Date.now(),
-      format: fmt,
-    };
-    setRecordings(prev => [rec, ...prev]);
-    setActiveRecId(id);
-    setTrimOpen(false);
-    setResizeOpen(false);
-    void saveRecordingToDb(rec);
+    saveClip(file, fmt, duration, file.name.replace(/\.[^.]+$/, '') || 'Imported Video');
   };
 
   const handleTrim = async () => {
@@ -609,43 +604,15 @@ export default function App() {
     setTrimming(true);
     setError(null);
     try {
-      if (!ffmpeg.loaded) await ffmpeg.load();
       const ext = activeRecording.format;
-      const inFile = `trim_in.${ext}`;
-      const outFile = `trim_out.${ext}`;
-
-      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
-      await ffmpeg.exec([
-        '-ss', trimStart.toFixed(2),
-        '-to', trimEnd.toFixed(2),
-        '-i', inFile,
-        '-c', 'copy',
-        outFile,
-      ]);
-
-      const outData = await ffmpeg.readFile(outFile);
-      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
-      const trimmedBlob = new Blob([bytes], { type: ext === 'mp4' ? 'video/mp4' : 'video/webm' });
-
-      await ffmpeg.deleteFile(inFile).catch(() => {});
-      await ffmpeg.deleteFile(outFile).catch(() => {});
-
-      const url = URL.createObjectURL(trimmedBlob);
-      const id = generateId();
-      const rec: Recording = {
-        id,
-        url,
-        blob: trimmedBlob,
-        name: `${activeRecording.name} (Trimmed)`,
-        duration: Math.max(1, Math.round(trimEnd - trimStart)),
-        size: trimmedBlob.size,
-        timestamp: Date.now(),
-        format: ext,
-      };
-      setRecordings(prev => [rec, ...prev]);
-      setActiveRecId(id);
-      setTrimOpen(false);
-      void saveRecordingToDb(rec);
+      const trimmedBlob = await runFfmpegJob(
+        `trim_in.${ext}`,
+        activeRecording.blob,
+        `trim_out.${ext}`,
+        ['-ss', trimStart.toFixed(2), '-to', trimEnd.toFixed(2), '-i', `trim_in.${ext}`, '-c', 'copy', `trim_out.${ext}`],
+        ext === 'mp4' ? 'video/mp4' : 'video/webm',
+      );
+      saveClip(trimmedBlob, ext, Math.max(1, Math.round(trimEnd - trimStart)), `${activeRecording.name} (Trimmed)`);
     } catch {
       setError('Quick trim failed for this clip.');
     } finally {
@@ -665,29 +632,13 @@ export default function App() {
         blob: activeRecording.blob,
         preset,
         fitMode,
-        frameStyle,
+        frameStyle: 'none',
         panX,
         zoom,
         onProgress: setResizeProgress,
         signal: controller.signal,
       });
-
-      const url = URL.createObjectURL(resizedBlob);
-      const id = generateId();
-      const rec: Recording = {
-        id,
-        url,
-        blob: resizedBlob,
-        name: `${activeRecording.name} (${preset.ratio})`,
-        duration: activeRecording.duration,
-        size: resizedBlob.size,
-        timestamp: Date.now(),
-        format: outFormat,
-      };
-      setRecordings(prev => [rec, ...prev]);
-      setActiveRecId(id);
-      setResizeOpen(false);
-      void saveRecordingToDb(rec);
+      saveClip(resizedBlob, outFormat, activeRecording.duration, `${activeRecording.name} (${preset.ratio})`);
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setError('Screen size conversion failed for this clip.');
@@ -704,31 +655,15 @@ export default function App() {
     setExportingGif(true);
     setError(null);
     try {
-      if (!ffmpeg.loaded) await ffmpeg.load();
-      const ext = activeRecording.format;
-      const inFile = `gif_in.${ext}`;
-      const outFile = 'output.gif';
-
-      await ffmpeg.writeFile(inFile, new Uint8Array(await activeRecording.blob.arrayBuffer()));
-      await ffmpeg.exec([
-        '-i', inFile,
-        '-vf', 'fps=12,scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer',
-        outFile,
-      ]);
-
-      const outData = await ffmpeg.readFile(outFile);
-      const bytes = outData instanceof Uint8Array ? new Uint8Array(outData) : new TextEncoder().encode(outData);
-      const gifBlob = new Blob([bytes], { type: 'image/gif' });
-
-      await ffmpeg.deleteFile(inFile).catch(() => {});
-      await ffmpeg.deleteFile(outFile).catch(() => {});
-
-      const gifUrl = URL.createObjectURL(gifBlob);
-      const a = document.createElement('a');
-      a.href = gifUrl;
-      a.download = `${sanitizeFilename(activeRecording.name)}.gif`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(gifUrl), 5000);
+      const inFile = `gif_in.${activeRecording.format}`;
+      const gifBlob = await runFfmpegJob(
+        inFile,
+        activeRecording.blob,
+        'output.gif',
+        ['-i', inFile, '-vf', 'fps=12,scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer', 'output.gif'],
+        'image/gif',
+      );
+      downloadBlob(gifBlob, `${sanitizeFilename(activeRecording.name)}.gif`);
     } catch {
       setError('GIF export failed for this clip.');
     } finally {
@@ -756,11 +691,11 @@ export default function App() {
       dstW: canvas.width,
       dstH: canvas.height,
       fitMode,
-      frameStyle,
+      frameStyle: 'none',
       panX,
       zoom,
     });
-  }, [resizeOpen, resizing, selectedPreset, fitMode, frameStyle, panX, zoom, activeRecId, videoDuration]);
+  }, [resizeOpen, resizing, selectedPreset, fitMode, panX, zoom, activeRecId, videoDuration]);
 
   // Attach live MediaStream synchronously as soon as live preview elements mount
   useEffect(() => {
@@ -965,30 +900,21 @@ export default function App() {
                       <span className="resize-title">Screen Size Converter</span>
                       <div className="resize-toggles">
                         <div className="fit-toggle" role="group" aria-label="Fit mode">
-                        <button
-                          type="button"
-                          className={`fit-btn ${fitMode === 'blur' ? 'active' : ''}`}
-                          onClick={() => setFitMode('blur')}
-                          title="Preserves 100% of your scene with dynamic ambient backdrop (no cropping)"
-                        >
-                          Smart Fit
-                        </button>
-                        <button
-                          type="button"
-                          className={`fit-btn ${fitMode === 'cover' ? 'active' : ''}`}
-                          onClick={() => setFitMode('cover')}
-                          title="Fill entire frame edge-to-edge (pan & zoom)"
-                        >
-                          Fill (Crop)
-                        </button>
-                        <button
-                          type="button"
-                          className={`fit-btn ${fitMode === 'contain' ? 'active' : ''}`}
-                          onClick={() => setFitMode('contain')}
-                          title="Fit entire video inside solid dark frame (no cropping)"
-                        >
-                          Clean Pad
-                        </button>
+                          {([
+                            { id: 'blur', label: 'Smart Fit', title: 'Preserves 100% of your scene with dynamic ambient backdrop (no cropping)' },
+                            { id: 'cover', label: 'Fill (Crop)', title: 'Fill entire frame edge-to-edge (pan & zoom)' },
+                            { id: 'contain', label: 'Clean Pad', title: 'Fit entire video inside solid dark frame (no cropping)' },
+                          ] as const).map(opt => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              className={`fit-btn ${fitMode === opt.id ? 'active' : ''}`}
+                              onClick={() => setFitMode(opt.id)}
+                              title={opt.title}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </div>
@@ -1036,9 +962,20 @@ export default function App() {
                               <div className="framing-row">
                                 <span className="framing-label">Focus Area</span>
                                 <div className="fit-toggle">
-                                  <button type="button" className={`fit-btn ${panX <= -0.5 ? 'active' : ''}`} onClick={() => setPanX(-1)}>Left</button>
-                                  <button type="button" className={`fit-btn ${Math.abs(panX) < 0.2 ? 'active' : ''}`} onClick={() => setPanX(0)}>Center</button>
-                                  <button type="button" className={`fit-btn ${panX >= 0.5 ? 'active' : ''}`} onClick={() => setPanX(1)}>Right</button>
+                                  {([
+                                    { label: 'Left', val: -1, active: panX <= -0.5 },
+                                    { label: 'Center', val: 0, active: Math.abs(panX) < 0.2 },
+                                    { label: 'Right', val: 1, active: panX >= 0.5 },
+                                  ]).map(pos => (
+                                    <button
+                                      key={pos.label}
+                                      type="button"
+                                      className={`fit-btn ${pos.active ? 'active' : ''}`}
+                                      onClick={() => setPanX(pos.val)}
+                                    >
+                                      {pos.label}
+                                    </button>
+                                  ))}
                                 </div>
                               </div>
                               <div className="trim-sliders">
@@ -1335,46 +1272,23 @@ export default function App() {
                   <div className="setting-group">
                     <span className="setting-label">Sources &amp; Options</span>
                     <div className="source-matrix">
-                      <button
-                        type="button"
-                        className={`source-card ${micEnabled ? 'active' : ''}`}
-                        onClick={() => setMicEnabled(v => !v)}
-                        aria-pressed={micEnabled}
-                      >
-                        <IconMic width={16} height={16} />
-                        <span>Microphone</span>
-                      </button>
-                      {captureMode === 'screen' && (
-                        <>
-                          <button
-                            type="button"
-                            className={`source-card ${systemAudio ? 'active' : ''}`}
-                            onClick={() => setSystemAudio(v => !v)}
-                            aria-pressed={systemAudio}
-                          >
-                            <IconSpeaker width={16} height={16} />
-                            <span>System Audio</span>
-                          </button>
-                          <button
-                            type="button"
-                            className={`source-card ${cameraEnabled ? 'active' : ''}`}
-                            onClick={() => setCameraEnabled(v => !v)}
-                            aria-pressed={cameraEnabled}
-                          >
-                            <IconCamera width={16} height={16} />
-                            <span>Camera PiP</span>
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        className={`source-card ${countdownEnabled ? 'active' : ''}`}
-                        onClick={() => setCountdownEnabled(v => !v)}
-                        aria-pressed={countdownEnabled}
-                      >
-                        <IconTimer width={16} height={16} />
-                        <span>3s Timer</span>
-                      </button>
+                      {[
+                        { label: 'Microphone', active: micEnabled, toggle: () => setMicEnabled(v => !v), icon: <IconMic width={16} height={16} />, show: true },
+                        { label: 'System Audio', active: systemAudio, toggle: () => setSystemAudio(v => !v), icon: <IconSpeaker width={16} height={16} />, show: captureMode === 'screen' },
+                        { label: 'Camera PiP', active: cameraEnabled, toggle: () => setCameraEnabled(v => !v), icon: <IconCamera width={16} height={16} />, show: captureMode === 'screen' },
+                        { label: '3s Timer', active: countdownEnabled, toggle: () => setCountdownEnabled(v => !v), icon: <IconTimer width={16} height={16} />, show: true },
+                      ].filter(item => item.show).map(item => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          className={`source-card ${item.active ? 'active' : ''}`}
+                          onClick={item.toggle}
+                          aria-pressed={item.active}
+                        >
+                          {item.icon}
+                          <span>{item.label}</span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>

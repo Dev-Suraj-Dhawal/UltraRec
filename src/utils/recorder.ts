@@ -108,39 +108,38 @@ export function detectRecorderConfig(format: ExportFormat): { mode: RecorderMode
   return { mode: 'native-webm', mimeType: webm };
 }
 
-/** Capture the current frame of a video element as a PNG download. */
-export function captureVideoFrame(video: HTMLVideoElement, filename: string): void {
-  if (!video.videoWidth || !video.videoHeight) return;
+/** Trigger a browser download for a Blob and revoke its temporary object URL. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Render the current frame of a video element into a PNG Blob. */
+function videoFrameToBlob(video: HTMLVideoElement): Promise<Blob | null> {
+  if (!video.videoWidth || !video.videoHeight) return Promise.resolve(null);
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return Promise.resolve(null);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${sanitizeFilename(filename)}_frame.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }, 'image/png');
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+}
+
+/** Capture the current frame of a video element as a PNG download. */
+export async function captureVideoFrame(video: HTMLVideoElement, filename: string): Promise<void> {
+  const blob = await videoFrameToBlob(video);
+  if (blob) downloadBlob(blob, `${sanitizeFilename(filename)}_frame.png`);
 }
 
 /** Copy the current frame of a video element directly to the system clipboard as PNG. */
 export async function copyVideoFrameToClipboard(video: HTMLVideoElement): Promise<boolean> {
-  if (!video.videoWidth || !video.videoHeight || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
-    return false;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return false;
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return false;
+  const blob = await videoFrameToBlob(video);
   if (!blob) return false;
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
