@@ -19,7 +19,6 @@ import {
   IconTimer,
   IconTrash,
   IconTrim,
-  StudioStageIllustration,
 } from './components/Icons';
 import { fastResizeVideo, renderCompositeFrame } from './utils/fastResize';
 import {
@@ -1121,10 +1120,8 @@ export default function App() {
             ) : (
               <div className="preview-placeholder">
                 <div className="stage-kicker">
-                  <span className="stage-kicker-dot" aria-hidden="true" />
                   <span>{captureMode === 'screen' ? 'Screen Capture' : 'Camera Only'} · {format.toUpperCase()} · {quality === 'high' ? '10M' : quality === 'medium' ? '5M' : '2.5M'}</span>
                 </div>
-                <StudioStageIllustration className="stage-illustration" />
                 <h1 className="placeholder-title">
                   Capture in 60fps. Zero uploads.
                 </h1>
@@ -1241,14 +1238,6 @@ export default function App() {
             <div className="inspector-status-block">
               <div className="inspector-status-row">
                 <div className="inspector-state">
-                  <span
-                    className={`inspector-dot ${
-                      state === 'recording' ? 'dot-live' :
-                      state === 'paused' ? 'dot-paused' :
-                      state === 'converting' || state === 'countdown' ? 'dot-busy' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
                   <span className="status-label">
                     {state === 'idle' && 'Ready to capture'}
                     {state === 'countdown' && `Starting in ${countdown}s`}
