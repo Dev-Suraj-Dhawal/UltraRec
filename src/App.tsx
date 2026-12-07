@@ -391,7 +391,7 @@ export default function App() {
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);
           ctx.lineWidth = Math.max(3, Math.round(size * 0.025));
-          ctx.strokeStyle = '#38BDF8';
+          ctx.strokeStyle = '#3B82F6';
           ctx.stroke();
 
           animFrameRef.current = requestAnimationFrame(drawFrame);
