@@ -260,7 +260,7 @@ body {
 /* ── Main ── */
 .app-main {
   flex: 1;
-  padding: 1.25rem 1.5rem;
+  padding: 0.85rem 1.5rem;
   max-width: 1440px;
   width: 100%;
   margin: 0 auto;
@@ -301,9 +301,9 @@ body {
 /* ── Layout Grid ── */
 .layout-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 324px;
-  gap: 1.25rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  gap: 1.1rem;
+  align-items: stretch;
 }
 
 /* ── Panels & Linear/Studio Surfaces ── */
@@ -311,7 +311,7 @@ body {
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 1.25rem;
+  padding: 1rem;
   box-shadow: var(--shadow-panel);
   transition: border-color var(--transition);
 }
@@ -320,7 +320,7 @@ body {
 .inspector-rail {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.7rem;
   border-radius: var(--radius-lg);
 }
 
@@ -328,7 +328,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .inspector-status-block .control-row {
@@ -622,8 +622,8 @@ body {
 .inspector-section {
   display: flex;
   flex-direction: column;
-  gap: 0.72rem;
-  padding-top: 0.78rem;
+  gap: 0.6rem;
+  padding-top: 0.65rem;
   border-top: 1px solid var(--border);
 }
 
@@ -631,7 +631,7 @@ body {
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg);
-  min-height: 540px;
+  min-height: 0;
 }
 
 .status-label {
@@ -680,8 +680,8 @@ body {
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .btn-large {
-  padding: 0.85rem 1.5rem;
-  font-size: 0.96rem;
+  padding: 0.66rem 1.25rem;
+  font-size: 0.9rem;
   width: 100%;
 }
 
@@ -691,21 +691,26 @@ body {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-strong) 100%);
   color: #FFFFFF;
   font-weight: 600;
   letter-spacing: -0.01em;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), var(--shadow-btn);
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, #000);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 10px rgba(0, 0, 0, 0.28);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff) 0%, var(--accent-strong) 100%);
   transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), var(--shadow-btn);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 14px rgba(0, 0, 0, 0.32);
 }
 .btn-primary:active:not(:disabled) {
   transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .btn-danger {
@@ -830,25 +835,31 @@ body {
 .setting-group {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
 .setting-label {
-  font-family: var(--font-body);
-  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
+/* Recessed Instrument Rocker Channel */
 .segmented-control {
   display: flex;
   background: var(--bg-input);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   padding: 3px;
   gap: 3px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.42);
+}
+
+[data-theme="light"] .segmented-control {
+  box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.12);
 }
 
 .seg-btn {
@@ -856,10 +867,10 @@ body {
   background: none;
   border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 500;
-  padding: 0.42rem 0.5rem;
-  border-radius: 6px;
+  padding: 0.36rem 0.45rem;
+  border-radius: 7px;
   cursor: pointer;
   transition: all var(--transition);
 }
@@ -868,48 +879,81 @@ body {
   background: rgba(255, 255, 255, 0.03);
 }
 .seg-btn.active {
-  background: var(--surface-2);
+  background: linear-gradient(180deg, var(--surface-3) 0%, var(--surface-2) 100%);
   border-color: var(--border-hover);
   color: var(--text-primary);
   font-weight: 600;
-  box-shadow: var(--shadow-btn);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-/* ── Clean 2x2 Capture Source Switches ── */
+[data-theme="light"] .seg-btn.active {
+  background: linear-gradient(180deg, #ffffff 0%, #eef2f8 100%);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+/* ── Tactile Instrument Keycaps (2x2 Sources) ── */
 .source-matrix {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.55rem;
+  gap: 0.45rem;
 }
 
 .source-card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  background: var(--surface-2);
+  gap: 0.45rem;
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--bg-input) 100%);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 0.62rem 0.78rem;
+  border-radius: 9px;
+  padding: 0.48rem 1.1rem 0.48rem 0.62rem;
   color: var(--text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition);
   text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.25);
 }
+
+.source-card::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  transition: background var(--transition), border-color var(--transition);
+}
+
 .source-card:hover {
   border-color: var(--border-hover);
   color: var(--text-primary);
-  background: var(--surface-3);
 }
 .source-card.active {
-  background: var(--accent-soft);
+  background: linear-gradient(180deg, var(--surface-3) 0%, var(--surface-2) 100%);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+.source-card.active::after {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .source-card.active svg {
   color: var(--accent-bright);
+}
+
+[data-theme="light"] .source-card {
+  background: linear-gradient(180deg, #f8fafd 0%, #e6ecf4 100%);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+[data-theme="light"] .source-card.active {
+  background: linear-gradient(180deg, #ffffff 0%, #ebf1fa 100%);
 }
 
 /* ── Live Preview ── */
@@ -972,13 +1016,23 @@ body {
   background: #080706;
 }
 
-/* ── Engine Status Footer inside Console ── */
+/* ── Engine Spec Plate inside Console ── */
 .engine-status-bar {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.48rem 0.68rem;
+  margin-top: auto;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+}
+
+[data-theme="light"] .engine-status-bar {
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .engine-status-text {
@@ -1522,13 +1576,12 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 0.9rem;
-  min-height: 440px;
-  padding: 3rem 2rem;
+  gap: 0.8rem;
+  min-height: 380px;
+  padding: 2rem 1.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg);
-  margin-bottom: 1.25rem;
 }
 
 .stage-kicker {
@@ -1618,8 +1671,9 @@ body {
 
 /* ── Recordings List ── */
 .recordings-section {
+  margin-top: 1rem;
   border-top: 1px solid var(--border);
-  padding-top: 1.25rem;
+  padding-top: 1rem;
 }
 
 .recordings-header {
