@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import MediaPlayer from './components/MediaPlayer';
+import { WatchDialTimer } from './components/WatchDialTimer';
 import {
   BrandMark,
   IconCamera,
@@ -1184,23 +1185,15 @@ export default function App() {
           {/* ── Right Inspector Rail: Studio Controls ── */}
           <aside className="panel panel-controls inspector-rail" aria-label="Recording controls">
             <div className="inspector-status-block">
-              <div className="inspector-status-row">
-                <div className="inspector-state">
-                  <span className="status-label">
-                    {state === 'idle' && 'Ready to capture'}
-                    {state === 'countdown' && `Starting in ${countdown}s`}
-                    {state === 'recording' && 'Live Recording'}
-                    {state === 'paused' && 'Paused'}
-                    {state === 'converting' && `Exporting ${format.toUpperCase()}…`}
-                    {state === 'done' && 'Clip Ready'}
-                  </span>
-                </div>
-                <span className="inspector-timecode">
-                  {state === 'countdown' ? `00:0${countdown}` :
-                   state === 'converting' ? `${convertProgress}%` :
-                   formatDuration(elapsed)}
-                </span>
-              </div>
+              <WatchDialTimer
+                state={state}
+                elapsed={elapsed}
+                countdown={countdown}
+                convertProgress={convertProgress}
+                format={format}
+                quality={quality}
+                audioLevel={audioLevel}
+              />
 
               <div className="control-row">
                 {!isRecordingActive && state !== 'converting' && (
