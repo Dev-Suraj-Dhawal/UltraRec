@@ -129,11 +129,8 @@ export default function App() {
   const [frameCopied, setFrameCopied] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  // Live Mic Mute & VU Level Meter state
+  // Live Mic Mute state
   const [micMuted, setMicMuted] = useState(false);
-  const [audioLevel, setAudioLevel] = useState(0);
-
-  // Capture config & state
 
   // Refs
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -143,15 +140,17 @@ export default function App() {
   const streamRef = useRef<MediaStream | null>(null);
   const rawStreamsRef = useRef<MediaStream[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const animFrameRef = useRef<number | null>(null);
-  const liveVideoRef = useRef<HTMLVideoElement>(null);
-  const liveStageVideoRef = useRef<HTMLVideoElement>(null);
+  const compositorStopRef = useRef<(() => void) | null>(null);
+  const liveStageVideoRef = useRef<HTMLVideoElement | null>(null);
+  const vuFillRef = useRef<HTMLDivElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const resizePreviewCanvasRef = useRef<HTMLCanvasElement>(null);
   const resizeAbortRef = useRef<AbortController | null>(null);
   const micTrackRef = useRef<MediaStreamTrack | null>(null);
   const vuRafRef = useRef<number | null>(null);
+  const micMutedRef = useRef(false);
+  const hasSystemAudioRef = useRef(false);
 
   const elapsedRef = useRef(0);
   const formatRef = useRef<ExportFormat>(format);
@@ -217,23 +216,23 @@ export default function App() {
   }, [theme]);
 
   const cleanupStreams = useCallback(() => {
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
+    compositorStopRef.current?.();
+    compositorStopRef.current = null;
     if (vuRafRef.current) {
       cancelAnimationFrame(vuRafRef.current);
       vuRafRef.current = null;
     }
     micTrackRef.current = null;
+    micMutedRef.current = false;
+    hasSystemAudioRef.current = false;
     setMicMuted(false);
-    setAudioLevel(0);
+    if (vuFillRef.current) vuFillRef.current.style.width = '0%';
     streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current = null;
     rawStreamsRef.current.forEach(s => s.getTracks().forEach(t => t.stop()));
     rawStreamsRef.current = [];
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
-    if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
     if (liveStageVideoRef.current) liveStageVideoRef.current.srcObject = null;
   }, []);
 
@@ -367,34 +366,41 @@ export default function App() {
         micTrackRef.current = null;
       }
 
-      // Video track: direct 60fps or Canvas PiP compositor
+      // Video track: direct 60fps or zero-delay Canvas PiP compositor
       let videoTrack: MediaStreamTrack;
       if (camStream) {
         const screenVid = document.createElement('video');
         screenVid.srcObject = primaryStream;
         screenVid.muted = true;
+        screenVid.playsInline = true;
         await screenVid.play();
 
         const camVid = document.createElement('video');
         camVid.srcObject = camStream;
         camVid.muted = true;
+        camVid.playsInline = true;
         await camVid.play();
 
         const settings = primaryStream.getVideoTracks()[0].getSettings();
         const canvas = document.createElement('canvas');
         canvas.width = settings.width || 1920;
         canvas.height = settings.height || 1080;
-        const ctx = canvas.getContext('2d')!;
+        const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })!;
+
+        const size = Math.round(Math.min(canvas.width, canvas.height) * 0.2);
+        const margin = Math.round(size * 0.16);
+        const cx = canvas.width - margin - size / 2;
+        const cy = canvas.height - margin - size / 2;
+        const radius = size / 2;
+        const borderWidth = Math.max(3, Math.round(size * 0.025));
+
+        let stopped = false;
+        let rafId = 0;
+        let vfcId = 0;
 
         const drawFrame = () => {
+          if (stopped) return;
           ctx.drawImage(screenVid, 0, 0, canvas.width, canvas.height);
-
-          // Draw circular webcam PiP in bottom-right corner
-          const size = Math.round(Math.min(canvas.width, canvas.height) * 0.2);
-          const margin = Math.round(size * 0.16);
-          const cx = canvas.width - margin - size / 2;
-          const cy = canvas.height - margin - size / 2;
-          const radius = size / 2;
 
           ctx.save();
           ctx.beginPath();
@@ -402,31 +408,49 @@ export default function App() {
           ctx.closePath();
           ctx.clip();
 
-          // Center-crop camera to square
           const cw = camVid.videoWidth || 480;
           const ch = camVid.videoHeight || 480;
           const side = Math.min(cw, ch);
           ctx.drawImage(camVid, (cw - side) / 2, (ch - side) / 2, side, side, cx - radius, cy - radius, size, size);
           ctx.restore();
 
-          // Subtle accent border around camera bubble
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-          ctx.lineWidth = Math.max(3, Math.round(size * 0.025));
+          ctx.lineWidth = borderWidth;
           ctx.strokeStyle = '#3B82F6';
           ctx.stroke();
 
-          animFrameRef.current = requestAnimationFrame(drawFrame);
+          scheduleNext();
         };
-        animFrameRef.current = requestAnimationFrame(drawFrame);
 
-        const canvasStream = canvas.captureStream(30);
+        const scheduleNext = () => {
+          if (stopped) return;
+          if ('requestVideoFrameCallback' in screenVid) {
+            vfcId = screenVid.requestVideoFrameCallback(() => drawFrame());
+          } else {
+            rafId = requestAnimationFrame(drawFrame);
+          }
+        };
+
+        compositorStopRef.current = () => {
+          stopped = true;
+          if (rafId) cancelAnimationFrame(rafId);
+          if (vfcId && 'cancelVideoFrameCallback' in screenVid) {
+            screenVid.cancelVideoFrameCallback(vfcId);
+          }
+          screenVid.srcObject = null;
+          camVid.srcObject = null;
+        };
+
+        drawFrame();
+        const canvasStream = canvas.captureStream(settings.frameRate || 60);
         videoTrack = canvasStream.getVideoTracks()[0];
       } else {
         videoTrack = primaryStream.getVideoTracks()[0];
       }
 
       const tracks: MediaStreamTrack[] = [videoTrack];
+      hasSystemAudioRef.current = captureMode === 'screen' && systemAudio && primaryStream.getAudioTracks().length > 0;
 
       if (audioStreams.length === 1) {
         tracks.push(...audioStreams[0].getAudioTracks());
@@ -438,21 +462,27 @@ export default function App() {
         tracks.push(...dest.stream.getAudioTracks());
       }
 
-      // Start real-time WebAudio VU meter when any audio source is active
+      // Direct-DOM VU meter (0 React re-renders per frame)
       if (audioStreams.length > 0) {
         try {
           const vuCtx = audioCtxRef.current ?? new AudioContext();
           if (!audioCtxRef.current) audioCtxRef.current = vuCtx;
           const analyser = vuCtx.createAnalyser();
-          analyser.fftSize = 256;
+          analyser.fftSize = 128;
           audioStreams.forEach(s => vuCtx.createMediaStreamSource(s).connect(analyser));
           const buf = new Uint8Array(analyser.frequencyBinCount);
           const tickVu = () => {
-            analyser.getByteFrequencyData(buf);
-            let sum = 0;
-            for (let i = 0; i < buf.length; i++) sum += buf[i];
-            const avg = sum / buf.length;
-            setAudioLevel(Math.min(100, Math.round((avg / 110) * 100)));
+            if (vuFillRef.current) {
+              if (micMutedRef.current && !hasSystemAudioRef.current) {
+                vuFillRef.current.style.width = '0%';
+              } else {
+                analyser.getByteFrequencyData(buf);
+                let sum = 0;
+                for (let i = 0; i < buf.length; i++) sum += buf[i];
+                const pct = Math.min(100, Math.round((sum / buf.length / 110) * 100));
+                vuFillRef.current.style.width = `${pct}%`;
+              }
+            }
             vuRafRef.current = requestAnimationFrame(tickVu);
           };
           vuRafRef.current = requestAnimationFrame(tickVu);
@@ -464,9 +494,9 @@ export default function App() {
       const mixedStream = new MediaStream(tracks);
       streamRef.current = mixedStream;
 
-      if (liveVideoRef.current) {
-        liveVideoRef.current.srcObject = mixedStream;
-        liveVideoRef.current.play().catch(() => {});
+      if (liveStageVideoRef.current) {
+        liveStageVideoRef.current.srcObject = mixedStream;
+        liveStageVideoRef.current.play().catch(() => {});
       }
 
       const { mode, mimeType } = detectRecorderConfig(format);
@@ -530,6 +560,7 @@ export default function App() {
     const track = micTrackRef.current;
     if (!track) return;
     track.enabled = !track.enabled;
+    micMutedRef.current = !track.enabled;
     setMicMuted(!track.enabled);
   }, []);
 
@@ -709,16 +740,24 @@ export default function App() {
     });
   }, [resizeOpen, resizing, selectedPreset, fitMode, panX, zoom, activeRecId, videoDuration]);
 
-  // Attach live MediaStream synchronously as soon as live preview elements mount
-  useEffect(() => {
+  // Attach live MediaStream synchronously on mount/render with zero frame delay
+  const attachLiveStream = useCallback((el: HTMLVideoElement | null) => {
+    liveStageVideoRef.current = el;
     const stream = streamRef.current;
-    if (!isRecordingActive || !stream) return;
-    [liveVideoRef.current, liveStageVideoRef.current].forEach(el => {
-      if (el && el.srcObject !== stream) {
-        el.srcObject = stream;
-        el.play().catch(() => {});
-      }
-    });
+    if (el && stream && el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = liveStageVideoRef.current;
+    const stream = streamRef.current;
+    if (!isRecordingActive || !el || !stream) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+      el.play().catch(() => {});
+    }
   }, [isRecordingActive, state]);
 
   return (
@@ -827,11 +866,12 @@ export default function App() {
                 </div>
                 <div className="live-stage-frame">
                   <video
-                    ref={liveStageVideoRef}
+                    ref={attachLiveStream}
                     className="live-stage-video"
                     autoPlay
                     muted
                     playsInline
+                    disablePictureInPicture
                     aria-label="Live recording stage monitor"
                   />
                 </div>
@@ -1192,7 +1232,6 @@ export default function App() {
                 convertProgress={convertProgress}
                 format={format}
                 quality={quality}
-                audioLevel={audioLevel}
               />
 
               <div className="control-row">
@@ -1237,10 +1276,7 @@ export default function App() {
                 <div className="vu-meter-wrap" aria-label="Live audio input level">
                   <span className="vu-label">{micMuted ? 'MIC MUTED' : 'AUDIO'}</span>
                   <div className="vu-track">
-                    <div
-                      className="vu-fill"
-                      style={{ width: `${micMuted && !systemAudio ? 0 : audioLevel}%` }}
-                    />
+                    <div ref={vuFillRef} className="vu-fill" style={{ width: '0%' }} />
                   </div>
                 </div>
               )}
@@ -1339,20 +1375,6 @@ export default function App() {
                   </div>
                 </div>
               </>
-            )}
-
-            {isRecordingActive && (
-              <div className="live-preview-wrap">
-                <video
-                  ref={liveVideoRef}
-                  className="live-preview"
-                  autoPlay
-                  muted
-                  playsInline
-                  aria-label="Live recording preview"
-                />
-                <span className="live-badge">{state === 'countdown' ? 'PREVIEW' : 'LIVE'}</span>
-              </div>
             )}
 
             <div className="inspector-section engine-status-bar">

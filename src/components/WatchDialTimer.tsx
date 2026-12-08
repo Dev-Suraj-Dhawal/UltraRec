@@ -8,7 +8,6 @@ interface WatchDialTimerProps {
   convertProgress: number;
   format: ExportFormat;
   quality: Quality;
-  audioLevel: number;
 }
 
 const QUALITY_LABEL: Record<Quality, string> = {
@@ -35,7 +34,6 @@ export function WatchDialTimer({
   convertProgress,
   format,
   quality,
-  audioLevel,
 }: WatchDialTimerProps) {
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 35 });
 
@@ -67,7 +65,6 @@ export function WatchDialTimer({
         transform: `perspective(720px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
         ['--gx' as string]: `${tilt.gx}%`,
         ['--gy' as string]: `${tilt.gy}%`,
-        ['--vu' as string]: (audioLevel / 100).toFixed(2),
       }}
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
