@@ -1295,7 +1295,8 @@ export default function App() {
                         className={`seg-btn ${captureMode === 'screen' ? 'active' : ''}`}
                         onClick={() => setCaptureMode('screen')}
                       >
-                        Screen
+                        <IconResize width={14} height={14} />
+                        <span>Screen</span>
                       </button>
                       <button
                         type="button"
@@ -1304,7 +1305,8 @@ export default function App() {
                         className={`seg-btn ${captureMode === 'camera' ? 'active' : ''}`}
                         onClick={() => setCaptureMode('camera')}
                       >
-                        Camera Only
+                        <IconCamera width={14} height={14} />
+                        <span>Camera Only</span>
                       </button>
                     </div>
                   </div>
@@ -1346,7 +1348,8 @@ export default function App() {
                           className={`seg-btn ${format === fmt ? 'active' : ''}`}
                           onClick={() => setFormat(fmt)}
                         >
-                          {fmt === 'mp4' ? 'MP4 · H.264' : 'WebM · VP9'}
+                          <IconPlay width={12} height={12} />
+                          <span>{fmt === 'mp4' ? 'MP4 · H.264' : 'WebM · VP9'}</span>
                         </button>
                       ))}
                     </div>
@@ -1354,7 +1357,7 @@ export default function App() {
 
                   <div className="setting-group">
                     <span className="setting-label">Bitrate Quality</span>
-                    <div className="segmented-control" role="radiogroup" aria-label="Quality">
+                    <div className="segmented-control segmented-ruler" role="radiogroup" aria-label="Quality">
                       {([
                         { id: 'low', label: '2.5M' },
                         { id: 'medium', label: '5M' },
