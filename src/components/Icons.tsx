@@ -14,45 +14,6 @@ export function BrandMark(props: IconProps) {
   );
 }
 
-export function StudioStageIllustration(props: IconProps) {
-  return (
-    <svg viewBox="0 0 320 170" fill="none" aria-hidden="true" {...props}>
-      {/* Pedestal rings */}
-      <ellipse cx="160" cy="142" rx="108" ry="15" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
-      <ellipse cx="160" cy="142" rx="66" ry="9" fill="#3B82F6" fillOpacity="0.08" stroke="#3B82F6" strokeOpacity="0.28" strokeWidth="1" />
-
-      {/* Main Studio Window Card */}
-      <rect x="92" y="28" width="136" height="94" rx="12" fill="#1D212B" stroke="#3B82F6" strokeOpacity="0.35" strokeWidth="1.25" />
-      {/* Window dots */}
-      <circle cx="107" cy="42" r="2.8" fill="#3B82F6" fillOpacity="0.45" />
-      <circle cx="117" cy="42" r="2.8" fill="#3B82F6" fillOpacity="0.65" />
-      <circle cx="127" cy="42" r="2.8" fill="#3B82F6" fillOpacity="0.9" />
-      <line x1="92" y1="52" x2="228" y2="52" stroke="#3B82F6" strokeOpacity="0.16" strokeWidth="1" />
-
-      {/* Play triangle */}
-      <circle cx="160" cy="86" r="21" fill="#3B82F6" fillOpacity="0.16" stroke="#3B82F6" strokeOpacity="0.55" strokeWidth="1.2" />
-      <path d="M155 77.5L169 86L155 94.5V77.5Z" fill="#F3F4F6" />
-
-      {/* Floating Left Crop Card */}
-      <rect x="44" y="56" width="38" height="38" rx="9" fill="#1D212B" stroke="#3B82F6" strokeOpacity="0.3" strokeWidth="1" />
-      <path d="M56 69v-3h3M67 66h3v3M70 79v3h-3M59 82h-3v-3" stroke="#3B82F6" strokeWidth="1.6" strokeLinecap="round" />
-
-      {/* Floating Right Waveform Card */}
-      <rect x="236" y="38" width="46" height="30" rx="8" fill="#1D212B" stroke="#3B82F6" strokeOpacity="0.3" strokeWidth="1" />
-      <rect x="246" y="50" width="2.2" height="6" rx="1" fill="#3B82F6" />
-      <rect x="251" y="46" width="2.2" height="14" rx="1" fill="#3B82F6" />
-      <rect x="256" y="43" width="2.2" height="20" rx="1" fill="#3B82F6" />
-      <rect x="261" y="47" width="2.2" height="12" rx="1" fill="#3B82F6" />
-      <rect x="266" y="50" width="2.2" height="6" rx="1" fill="#3B82F6" />
-
-      {/* Floating Right Camera Card */}
-      <rect x="238" y="80" width="40" height="34" rx="8" fill="#1D212B" stroke="#3B82F6" strokeOpacity="0.3" strokeWidth="1" />
-      <rect x="248" y="90" width="14" height="11" rx="2" stroke="#F3F4F6" strokeWidth="1.4" />
-      <circle cx="255" cy="95.5" r="2.2" fill="#3B82F6" />
-    </svg>
-  );
-}
-
 export function IconRecord(props: IconProps) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>

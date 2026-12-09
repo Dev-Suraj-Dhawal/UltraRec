@@ -610,7 +610,7 @@ export default function App() {
   };
 
   const commitRename = (id: string) => {
-    const trimmed = editingName.trim();
+    const trimmed = editingName.trim().slice(0, 80);
     if (trimmed) {
       setRecordings(prev => prev.map(r => r.id === id ? { ...r, name: trimmed } : r));
       void updateRecordingNameInDb(id, trimmed);
@@ -619,8 +619,13 @@ export default function App() {
   };
 
   const handleImportVideo = async (file: File) => {
+    const MAX_IMPORT_BYTES = 500 * 1024 * 1024;
     if (!file.type.startsWith('video/')) {
       setError('Please select a valid video file (MP4, WebM, MOV).');
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_IMPORT_BYTES) {
+      setError('Imported video must be between 1 byte and 500 MB.');
       return;
     }
     setError(null);
@@ -639,7 +644,8 @@ export default function App() {
     }
 
     const fmt: ExportFormat = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
-    saveClip(file, fmt, duration, file.name.replace(/\.[^.]+$/, '') || 'Imported Video');
+    const safeName = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Imported Video';
+    saveClip(file, fmt, duration, safeName);
   };
 
   const handleTrim = async () => {

@@ -40,7 +40,17 @@ export async function loadSavedRecordings(): Promise<Recording[]> {
       const store = tx.objectStore(STORE_NAME);
       const req = store.getAll();
       req.onsuccess = () => {
-        const rows = (req.result as StoredRecording[]).sort((a, b) => b.timestamp - a.timestamp);
+        const rows = (Array.isArray(req.result) ? req.result : [])
+          .filter((row): row is StoredRecording =>
+            Boolean(
+              row &&
+              typeof row.id === 'string' &&
+              typeof row.name === 'string' &&
+              row.blob instanceof Blob &&
+              typeof row.timestamp === 'number'
+            )
+          )
+          .sort((a, b) => b.timestamp - a.timestamp);
         resolve(
           rows.map(row => ({
             ...row,

@@ -873,15 +873,6 @@ body {
   border-color: rgba(239, 68, 68, 0.45);
 }
 
-/* ── Settings & Pill Segmented Controls ── */
-.settings-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 1.05rem;
-  border-top: 1px solid var(--border);
-  padding-top: 1.2rem;
-}
-
 .setting-group {
   display: flex;
   flex-direction: column;
@@ -1134,36 +1125,6 @@ body {
 }
 [data-theme="light"] .source-card.active {
   background: linear-gradient(180deg, #ffffff 0%, #ebf1fa 100%);
-}
-
-/* ── Live Preview ── */
-.live-preview-wrap {
-  position: relative;
-  margin-top: 1.15rem;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-
-.live-preview {
-  width: 100%;
-  display: block;
-  max-height: 190px;
-  object-fit: contain;
-  background: #000;
-}
-
-.live-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  background: var(--live);
-  color: #fff;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 2px 7px;
-  border-radius: 4px;
 }
 
 .live-stage-pill {
@@ -1832,47 +1793,6 @@ body {
 .stage-drop-hint {
   font-size: 0.74rem;
   color: var(--text-muted);
-}
-
-.workflow-steps {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-top: 0.65rem;
-}
-
-.workflow-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  padding: 0.34rem 0.75rem;
-  border-radius: var(--radius-pill);
-}
-
-.workflow-step em {
-  font-style: normal;
-  font-family: var(--font-mono);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent-bright);
-  font-size: 0.66rem;
-  font-weight: 700;
-}
-
-.workflow-sep {
-  color: var(--text-muted);
-  font-size: 0.78rem;
 }
 
 /* ── Recordings List ── */
